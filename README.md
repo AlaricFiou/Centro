@@ -12,7 +12,7 @@ Epitech PGE3 project ("EpiKodi" brief), 2026-2027.
 > their justification are in [docs/technique/choix-techniques.md](docs/technique/choix-techniques.md).
 > The installation and launch commands below will apply once the code is in place.
 
-<!--TODO Add the CI badge as soon as the GitHub repository and workflow exist. -->
+<!-- Add the CI badge as soon as the GitHub repository and workflow exist. -->
 
 ## Features
 
@@ -65,7 +65,7 @@ uv installs the Python dependencies (PySide6, python-mpv…) at the versions loc
 ## Installation
 
 ```sh
-git clone <repository-url> centro
+git clone https://github.com/EpitechPGE3-2026/G-PRO-500-PAR-5-1-professionalwork-39.git centro
 cd centro
 uv sync
 cp .env.example .env

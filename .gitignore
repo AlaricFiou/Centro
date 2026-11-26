@@ -1,0 +1,30 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build and packaging
+build/
+dist/
+*.spec
+*.AppImage
+AppDir/
+
+# Local configuration and secrets
+.env
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Media (never committed)
+*.mp4
+*.mkv
+*.webm
+*.mp3
+*.flac
