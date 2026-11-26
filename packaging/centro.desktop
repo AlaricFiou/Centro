@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Centro
+Comment=Living-room media center
+Exec=centro
+Icon=centro
+Categories=AudioVideo;Video;Player;
+Terminal=false

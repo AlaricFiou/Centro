@@ -1,0 +1,40 @@
+"""Composition root: the only module that knows every other one."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from centro import __version__
+
+QML_MAIN = Path(__file__).parent / "ui" / "main.qml"
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="centro", description="Living-room media center")
+    parser.add_argument("--version", action="version", version=f"centro {__version__}")
+    parser.add_argument("--windowed", action="store_true", help="run in a window (development)")
+    parser.add_argument(
+        "--smoke-test", action="store_true", help="start the UI, then exit immediately (CI)"
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+
+    # Qt is imported late so that `--version` stays instant and never needs a display.
+    from PySide6.QtCore import QTimer, QUrl
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtQml import QQmlApplicationEngine
+
+    app = QGuiApplication(sys.argv[:1])
+    engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("windowed", args.windowed)
+    engine.load(QUrl.fromLocalFile(str(QML_MAIN)))
+    if not engine.rootObjects():
+        return 1
+    if args.smoke_test:
+        QTimer.singleShot(0, app.quit)
+    return app.exec()
