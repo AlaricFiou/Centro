@@ -29,7 +29,11 @@ def main(argv: list[str] | None = None) -> int:
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine
 
+    from centro.ui.theme import load_theme
+    from centro.ui.theme_bridge import register_theme
+
     app = QGuiApplication(sys.argv[:1])
+    register_theme(load_theme(), parent=app)
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("windowed", args.windowed)
     engine.load(QUrl.fromLocalFile(str(QML_MAIN)))
