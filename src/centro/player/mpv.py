@@ -1,4 +1,4 @@
-"""Playback engine backed by libmpv (python-mpv). Implements `PlayerService`."""
+"""Player based on libmpv that implements PlayerService"""
 
 from __future__ import annotations
 
@@ -9,12 +9,12 @@ from typing import Any
 
 from centro.player.base import PlaybackState, PlaybackStatus
 
-# Value of mpv.MpvEventEndFile.ERROR, copied so tests do not need libmpv.
+# Error code sent by mpv when a file cannot be played
 _END_FILE_ERROR = 4
 
 
 def _create_mpv(**options: Any) -> Any:
-    # Imported here: python-mpv loads libmpv on import, which fails on machines without it (CI).
+    # Import mpv here so the tests can run without libmpv
     import mpv
 
     return mpv.MPV(**options)
@@ -23,7 +23,7 @@ def _create_mpv(**options: Any) -> Any:
 class MpvPlayer:
     def __init__(self, mpv_factory: Callable[..., Any] = _create_mpv, **mpv_options: Any) -> None:
         options = {
-            "keep_open": "yes",  # stay on the last frame at the end, so we can report ENDED
+            "keep_open": "yes",  # Keep the last frame so we know when the media ends
             "input_default_bindings": True,
             "input_vo_keyboard": True,
         }
@@ -32,7 +32,7 @@ class MpvPlayer:
         self._state = PlaybackState()
         self._subscribers: list[Callable[[PlaybackState], None]] = []
         self._lock = threading.Lock()
-        self._alive = True  # False once mpv has shut down (e.g. "q" pressed in its window)
+        self._alive = True  # Becomes False when mpv is closed with q
         self._closed = False
 
         self._mpv.observe_property("time-pos", self._on_position)
@@ -41,8 +41,6 @@ class MpvPlayer:
         self._mpv.observe_property("eof-reached", self._on_eof)
         self._mpv.event_callback("end-file")(self._on_end_file)
         self._mpv.event_callback("shutdown")(self._on_shutdown)
-
-    # --- PlayerService ----------------------------------------------------------------
 
     @property
     def state(self) -> PlaybackState:
@@ -85,16 +83,12 @@ class MpvPlayer:
         self._subscribers.append(callback)
         return lambda: self._subscribers.remove(callback)
 
-    # --- Not in PlayerService ---------------------------------------------------------
-
     def close(self) -> None:
-        """Release libmpv. The player cannot be used afterwards."""
+        """Free libmpv when the app quits"""
         if not self._closed:
             self._closed = True
             self._alive = False
-            self._mpv.terminate()  # also safe after a shutdown: frees libmpv
-
-    # --- Internals --------------------------------------------------------------------
+            self._mpv.terminate()
 
     def _update(self, **changes: Any) -> None:
         with self._lock:
@@ -106,7 +100,7 @@ class MpvPlayer:
     def _is_active(self) -> bool:
         return self._state.status in (PlaybackStatus.PLAYING, PlaybackStatus.PAUSED)
 
-    # The handlers below are called by mpv on its own thread.
+    # The functions below are called by mpv from its own thread
 
     def _on_position(self, _name: str, value: float | None) -> None:
         if value is not None and self._is_active():
@@ -117,7 +111,7 @@ class MpvPlayer:
             self._update(duration=value)
 
     def _on_pause(self, _name: str, value: bool | None) -> None:
-        # mpv also pauses by itself at the end of a file (keep_open): ignore it then.
+        # Ignore the pause mpv makes by itself at the end of a file
         if not self._is_active() or value is None:
             return
         status = PlaybackStatus.PAUSED if value else PlaybackStatus.PLAYING
@@ -137,7 +131,7 @@ class MpvPlayer:
             )
 
     def _on_shutdown(self, _event: Any) -> None:
-        # mpv was closed from its own window: nothing can be played any more.
+        # mpv was closed so nothing can be played anymore
         self._alive = False
         self._update(
             status=PlaybackStatus.STOPPED, path=None, position=0.0, duration=0.0, error=None
