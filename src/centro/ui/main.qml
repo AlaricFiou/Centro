@@ -2,6 +2,7 @@ import QtQuick
 import Centro.Ui
 import QtQuick.Window
 
+import "screens"
 import "components"
 
 Window {
@@ -20,19 +21,15 @@ Window {
         font.bold: true
     }
 
-    ListModel {
-        id: demoModel
-        ListElement { title: "Big Buck Bunny"; subtitle: "Film, 2008" }
-        ListElement { title: "Sintel"; subtitle: "Film, 2010" }
-        ListElement { title: "Tears of Steel"; subtitle: "Film, 2012" }
-        ListElement { title: "Elephants Dream"; subtitle: "Film, 2006" }
-        ListElement { title: "Spring"; subtitle: "Film, 2019" }
-    }
-
     PosterGrid {
         id: grid
         anchors.centerIn: parent
         model: demoModel
         Component.onCompleted: focusFirst()
+    }
+
+    HomeScreen {
+        anchors.fill: parent
+        focus: true
     }
 }
