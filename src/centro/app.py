@@ -32,9 +32,17 @@ def main(argv: list[str] | None = None) -> int:
     app = QGuiApplication(sys.argv[:1])
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("windowed", args.windowed)
+
+    qml_errors: list[str] = []
+    engine.warnings.connect(lambda warnings: qml_errors.extend(w.toString() for w in warnings))
+
     engine.load(QUrl.fromLocalFile(str(QML_MAIN)))
     if not engine.rootObjects():
         return 1
     if args.smoke_test:
         QTimer.singleShot(0, app.quit)
+        code = app.exec()
+        for message in qml_errors:
+            print(message, file=sys.stderr)
+        return 1 if qml_errors else code
     return app.exec()
