@@ -6,7 +6,7 @@ Rectangle {
 
     required property int index
     required property string title
-    property string subtitle: ""
+    required property string subtitle
 
     signal navigate(string direction)
     signal activated()
@@ -57,6 +57,7 @@ Rectangle {
             font.family: Theme.fonts.family
             font.pixelSize: Theme.fonts.sizeCaption
             horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
             Accessible.ignored: true
         }
     }
