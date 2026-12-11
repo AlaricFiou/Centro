@@ -1,12 +1,25 @@
 import QtQuick
+import QtQuick.Controls
 import Centro.Ui
 import "../components"
 
 FocusScope {
     id: root
 
+    property Item lastRow: null
+
+    Accessible.role: Accessible.Pane
+    Accessible.name: qsTr("Accueil")
+
+    StackView.onActivated: restoreFocus()
+
     function visibleRows() {
         return [resumeRow, recentRow, sectionsRow].filter(r => r.visible)
+    }
+
+    function restoreFocus() {
+        const row = lastRow ? lastRow : visibleRows()[0]
+        row.focusAt(row.currentIndex)
     }
 
     function ensureVisible(item) {
@@ -25,15 +38,25 @@ FocusScope {
         ensureVisible(rows[target])
     }
 
-    Component.onCompleted: visibleRows()[0].focusAt(0)
+    function openItem(item) {
+        root.StackView.view.push(Qt.resolvedUrl("MediaDetail.qml"), { item: item })
+    }
+
+    function openSection(entry) {
+        const stack = root.StackView.view
+        if (entry.section === "movies")
+            stack.push(Qt.resolvedUrl("FilmsScreen.qml"))
+        else
+            stack.push(Qt.resolvedUrl("PlaceholderScreen.qml"), { heading: entry.title })
+    }
 
     ListModel {
         id: sections
-        ListElement { title: "Films"; subtitle: "Ouvrir la rubrique" }
-        ListElement { title: "Séries"; subtitle: "Ouvrir la rubrique" }
-        ListElement { title: "Musique"; subtitle: "Ouvrir la rubrique" }
-        ListElement { title: "Extensions"; subtitle: "Ouvrir la rubrique" }
-        ListElement { title: "Paramètres"; subtitle: "Ouvrir la rubrique" }
+        ListElement { title: "Films"; subtitle: "Ouvrir la rubrique"; section: "movies" }
+        ListElement { title: "Séries"; subtitle: "Ouvrir la rubrique"; section: "series" }
+        ListElement { title: "Musique"; subtitle: "Ouvrir la rubrique"; section: "music" }
+        ListElement { title: "Extensions"; subtitle: "Ouvrir la rubrique"; section: "extensions" }
+        ListElement { title: "Paramètres"; subtitle: "Ouvrir la rubrique"; section: "settings" }
     }
 
     Flickable {
@@ -58,6 +81,8 @@ FocusScope {
                 model: home.resume
                 visible: count > 0
                 onMoveRow: step => root.moveRow(resumeRow, step)
+                onActiveFocusChanged: if (activeFocus) root.lastRow = resumeRow
+                onActivated: index => root.openItem(home.resume.get(index))
             }
             PosterRow {
                 id: recentRow
@@ -66,6 +91,8 @@ FocusScope {
                 model: home.recent
                 visible: count > 0
                 onMoveRow: step => root.moveRow(recentRow, step)
+                onActiveFocusChanged: if (activeFocus) root.lastRow = recentRow
+                onActivated: index => root.openItem(home.recent.get(index))
             }
             PosterRow {
                 id: sectionsRow
@@ -74,6 +101,8 @@ FocusScope {
                 model: sections
                 itemHeight: Theme.sizes.cardHeight / 3
                 onMoveRow: step => root.moveRow(sectionsRow, step)
+                onActiveFocusChanged: if (activeFocus) root.lastRow = sectionsRow
+                onActivated: index => root.openSection(sections.get(index))
             }
         }
     }

@@ -8,14 +8,26 @@ from centro.core.models import MediaItem, MediaKind, ScanReport, Source
 
 # Deliberately not in season/episode order, to check that `episodes()` sorts.
 _SAMPLE = [
-    MediaItem("m1", MediaKind.MOVIE, "Big Buck Bunny", "/media/Big.Buck.Bunny.2008.mp4", 2008),
-    MediaItem("m2", MediaKind.MOVIE, "Sintel", "/media/Sintel.2010.mkv", 2010),
-    MediaItem("m3", MediaKind.MOVIE, "Tears of Steel", "/media/Tears.of.Steel.2012.mkv", 2012),
-    MediaItem("e4", MediaKind.EPISODE, "Return", "/media/Demo.S02E01.mkv", None, "Demo", 2, 1),
-    MediaItem("e3", MediaKind.EPISODE, "Finale", "/media/Demo.S01E10.mkv", None, "Demo", 1, 10),
-    MediaItem("e2", MediaKind.EPISODE, "Second", "/media/Demo.S01E02.mkv", None, "Demo", 1, 2),
-    MediaItem("e1", MediaKind.EPISODE, "Pilot", "/media/Demo.S01E01.mkv", None, "Demo", 1, 1),
-    MediaItem("t1", MediaKind.TRACK, "Opening Theme", "/media/music/opening.flac"),
+    MediaItem("m1", MediaKind.MOVIE, "Babagirl", "/media/Babagirl.2008.mp4", 2008),
+    MediaItem("m2", MediaKind.MOVIE, "Bababoy", "/media/Bababoy.2010.mkv", 2010),
+    MediaItem(
+        "m3",
+        MediaKind.MOVIE,
+        "The revenge of Bababoy",
+        "/media/The.Revenge.of.Bababoy.2012.mkv",
+        2012,
+    ),
+    MediaItem("e4", MediaKind.EPISODE, "Bababoy 2", "/media/Demo.S02E01.mkv", None, "Demo", 2, 1),
+    MediaItem(
+        "e3", MediaKind.EPISODE, "Bababoy Prequel", "/media/Demo.S01E10.mkv", None, "Demo", 1, 10
+    ),
+    MediaItem(
+        "e2", MediaKind.EPISODE, "Sons of Bababoy", "/media/Demo.S01E02.mkv", None, "Demo", 1, 2
+    ),
+    MediaItem(
+        "e1", MediaKind.EPISODE, "Bababoy vs Babagirl", "/media/Demo.S01E01.mkv", None, "Demo", 1, 1
+    ),
+    MediaItem("t1", MediaKind.TRACK, "Bababoy OST", "/media/music/opening.flac"),
 ]
 
 

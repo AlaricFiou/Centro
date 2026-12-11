@@ -11,6 +11,7 @@ from PySide6.QtCore import (
     QObject,
     QPersistentModelIndex,
     Qt,
+    Slot,
 )
 
 from centro.core.models import MediaItem, MediaKind
@@ -85,3 +86,17 @@ class MediaListModel(QAbstractListModel):
 
     def item_at(self, row: int) -> MediaItem | None:
         return self._items[row] if 0 <= row < len(self._items) else None
+
+    @Slot(int, result="QVariantMap")
+    def get(self, row: int) -> dict[str, Any]:
+        item = self.item_at(row)
+        if item is None:
+            return {}
+        return {
+            "itemId": item.id,
+            "title": item.title,
+            "subtitle": describe(item),
+            "kind": str(item.kind),
+            "year": item.year or 0,
+            "watched": item.watched,
+        }

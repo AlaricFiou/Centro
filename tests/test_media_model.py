@@ -1,4 +1,5 @@
 from centro.core.models import MediaItem, MediaKind
+from centro.ui.catalog import CatalogData
 from centro.ui.home import HomeData
 from centro.ui.media_model import MediaListModel, describe
 
@@ -35,11 +36,28 @@ def test_set_items_replaces_content() -> None:
 
 
 class _Library:
-    def list_items(self) -> list[MediaItem]:
-        return [MOVIE, EPISODE]
+    def list_items(self, kind: MediaKind | None = None) -> list[MediaItem]:
+        return [i for i in (MOVIE, EPISODE) if kind is None or i.kind == kind]
 
     def get_resume_position(self, item_id: str) -> float:
         return 42.0 if item_id == "m1" else 0.0
+
+
+def test_get_returns_the_fields_used_by_the_detail_screen() -> None:
+    model = MediaListModel([MOVIE])
+    assert model.get(0) == {
+        "itemId": "m1",
+        "title": "Sintel",
+        "subtitle": "Film, 2010",
+        "kind": "movie",
+        "year": 2010,
+        "watched": False,
+    }
+    assert model.get(5) == {}
+
+
+def test_catalog_only_lists_movies() -> None:
+    assert CatalogData(_Library()).movies.rowCount() == 1
 
 
 def test_home_rows() -> None:

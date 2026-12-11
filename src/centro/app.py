@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from centro import __version__
+from centro.ui.catalog import CatalogData
 
 QML_MAIN = Path(__file__).parent / "ui" / "main.qml"
 
@@ -40,9 +41,11 @@ def main(argv: list[str] | None = None) -> int:
     library = FakeLibraryService()  #! TEMPORARY replaced by the real service once it exists
     library.set_resume_position("m2", 600.0)  #! TEMPORARY: shows the "resume" row in the demo
     home = HomeData(library, parent=app)
+    catalog = CatalogData(library, parent=app)
 
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("home", home)
+    engine.rootContext().setContextProperty("catalog", catalog)
     engine.rootContext().setContextProperty("windowed", args.windowed)
 
     qml_errors: list[str] = []
