@@ -1,5 +1,9 @@
 import QtQuick
+import Centro.Ui
 import QtQuick.Window
+
+import "screens"
+import "components"
 
 Window {
     visible: true
@@ -7,7 +11,7 @@ Window {
     width: 1280
     height: 720
     title: "Centro"
-    color: "#0f1115"
+    color: Theme.colors.background
 
     Text {
         anchors.centerIn: parent
@@ -15,5 +19,17 @@ Window {
         color: "white"
         font.pixelSize: 72
         font.bold: true
+    }
+
+    PosterGrid {
+        id: grid
+        anchors.centerIn: parent
+        model: demoModel
+        Component.onCompleted: focusFirst()
+    }
+
+    HomeScreen {
+        anchors.fill: parent
+        focus: true
     }
 }

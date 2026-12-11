@@ -12,9 +12,11 @@ from typing import Protocol
 
 
 class PlaybackStatus(StrEnum):
-    STOPPED = "stopped"
+    STOPPED = "stopped"  # nothing loaded
     PLAYING = "playing"
     PAUSED = "paused"
+    ENDED = "ended"  # the media reached its end (the UI may start the next episode)
+    ERROR = "error"  # playback failed: see `PlaybackState.error`
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,7 @@ class PlaybackState:
     position: float = 0.0  # seconds
     duration: float = 0.0  # seconds
     volume: int = 100  # 0-100
+    error: str | None = None  # human-readable reason, set only when status is ERROR
 
 
 class PlayerService(Protocol):
@@ -44,7 +47,8 @@ class PlayerService(Protocol):
     def set_volume(self, volume: int) -> None:
         """Set the volume, clamped to 0-100."""
 
-    def stop(self) -> None: ...
+    def stop(self) -> None:
+        """Back to STOPPED, from any status (also clears ENDED and ERROR)."""
 
     def subscribe(self, callback: Callable[[PlaybackState], None]) -> Callable[[], None]:
         """Call `callback` on every state change. Returns a function that unsubscribes.
