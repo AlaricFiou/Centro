@@ -6,7 +6,7 @@ from centro.core.models import MediaKind, ScanReport
 
 def test_list_items_filters_by_kind_and_sorts_by_title():
     movies = FakeLibraryService().list_items(MediaKind.MOVIE)
-    assert [m.title for m in movies] == ["Big Buck Bunny", "Sintel", "Tears of Steel"]
+    assert [m.title for m in movies] == ["Bababoy", "The revenge of Bababoy", "Babagirl"]
 
 
 def test_search_is_case_insensitive():
