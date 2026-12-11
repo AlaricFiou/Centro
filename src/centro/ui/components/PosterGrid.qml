@@ -6,16 +6,24 @@ FocusScope {
 
     property alias model: repeater.model
     property int columns: 4
+    property int currentIndex: 0
 
     signal activated(int index)
+    signal focusMoved(Item item)
 
     implicitWidth: grid.implicitWidth
     implicitHeight: grid.implicitHeight
 
-    function focusFirst() {
-        const first = repeater.itemAt(0)
-        if (first) first.forceActiveFocus()
+    function focusIndex(index) {
+        const item = repeater.itemAt(index)
+        if (!item) return
+        currentIndex = index
+        item.forceActiveFocus()
+        focusMoved(item)
     }
+
+    function focusFirst() { focusIndex(0) }
+    function restoreFocus() { focusIndex(currentIndex) }
 
     function move(from, direction) {
         const last = repeater.count - 1
@@ -32,8 +40,7 @@ FocusScope {
             if (target > last && Math.floor(from / columns) < Math.floor(last / columns))
                 target = last
         }
-        const item = repeater.itemAt(target)
-        if (item) item.forceActiveFocus()
+        focusIndex(target)
     }
 
     Grid {
