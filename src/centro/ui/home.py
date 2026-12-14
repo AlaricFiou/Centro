@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from PySide6.QtCore import Property, QObject
+from PySide6.QtCore import Property, QObject, Slot
 
 from centro.core.models import MediaItem
 from centro.ui.media_model import MediaListModel
@@ -20,11 +20,17 @@ class HomeLibrary(Protocol):
 class HomeData(QObject):
     def __init__(self, library: HomeLibrary, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        items = library.list_items()
-        resumable = [i for i in items if library.get_resume_position(i.id) > 0]
-        self._resume = MediaListModel(resumable, self)
+        self._library = library
+        self._resume = MediaListModel(parent=self)
+        self._recent = MediaListModel(parent=self)
+        self.refresh()
+
+    @Slot()
+    def refresh(self) -> None:
+        items = self._library.list_items()
+        self._resume.set_items([i for i in items if self._library.get_resume_position(i.id) > 0])
         # Placeholder order: needs an "added at" date from the real library.
-        self._recent = MediaListModel(items, self)
+        self._recent.set_items(items)
 
     @Property(QObject, constant=True)
     def resume(self) -> QObject:
