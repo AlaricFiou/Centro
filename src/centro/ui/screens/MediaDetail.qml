@@ -11,7 +11,21 @@ FocusScope {
     Accessible.role: Accessible.Pane
     Accessible.name: item.title ? item.title : ""
 
-    StackView.onActivated: playButton.forceActiveFocus()
+    property real resumeAt: 0
+
+    function refreshResume() {
+        resumeAt = root.item.itemId ? playback.resumePosition(root.item.itemId) : 0
+    }
+
+    Connections {
+        target: playback
+        function onStateChanged() { root.refreshResume() }
+    }
+
+    StackView.onActivated: {
+        refreshResume()
+        playButton.forceActiveFocus()
+    }
 
     Item {
         id: content
@@ -66,10 +80,18 @@ FocusScope {
             }
             ActionButton {
                 id: playButton
-                text: qsTr("Lire")
-                // The title is read with the button: the screen reader user arrives straight on it.
+                text: root.resumeAt > 5 ? qsTr("Reprendre") : qsTr("Lire")
                 description: root.item.title ? root.item.title + ", " + root.item.subtitle : ""
-                // onActivated: wired to the player once P01 is merged
+                onActivated: playback.play(root.item.itemId)
+            }
+            Text {
+                width: parent.width
+                visible: playback.error !== ""
+                text: playback.error
+                color: Theme.colors.error
+                font.family: Theme.fonts.family
+                font.pixelSize: Theme.fonts.sizeBody
+                wrapMode: Text.WordWrap
             }
         }
     }
