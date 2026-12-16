@@ -43,7 +43,6 @@ def main(argv: list[str] | None = None) -> int:
     register_theme(load_theme(), parent=app)
 
     library = FakeLibraryService()  #! TEMPORARY replaced by the real service once it exists
-    library.set_resume_position("m2", 600.0)  #! TEMPORARY: shows the "resume" row in the demo
     home = HomeData(library, parent=app)
 
     def make_player() -> MpvPlayer:
