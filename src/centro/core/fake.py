@@ -92,3 +92,6 @@ class FakeLibraryService:
 
     def set_resume_position(self, item_id: str, seconds: float) -> None:
         self._resume[item_id] = seconds
+
+    def recently_added(self, limit: int = 20) -> list[MediaItem]:
+        return list(self._items.values())[:limit]
