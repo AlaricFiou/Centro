@@ -76,6 +76,15 @@ uv run python -m centro              # fullscreen
 Controls: arrow keys to move, Enter to open, Esc or Backspace to go back.
 Contributors: run `uv run pre-commit install` once.
 
+## Demo Media Library
+
+```sh
+    uv run python scripts/install_demo.py
+    uv run python -m centro --windowed --source demo-media
+```
+
+Player controls: Space bar (pause), left/right arrows (±10 s), q (exit).
+
 ## Controls
 
 | Action | Key |
