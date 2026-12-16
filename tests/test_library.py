@@ -1,8 +1,10 @@
 import os
+import shutil
 from pathlib import Path
 
 import pytest
 
+from centro.core import scanner
 from centro.core.database import Database
 from centro.core.library import SqliteLibraryService
 from centro.core.models import MediaKind, ScanReport
@@ -118,3 +120,87 @@ def test_recently_added_and_sources(library: SqliteLibraryService, media: Path) 
     assert library.list_sources() == [source]
     library.scan()
     assert len(library.recently_added(3)) == 3
+
+
+def test_an_unmounted_share_left_as_an_empty_folder_keeps_the_library(
+    library: SqliteLibraryService, media: Path
+) -> None:
+    library.add_source(str(media))
+    library.scan()
+    sintel = library.search("sintel")[0]
+    library.set_resume_position(sintel.id, 600.0)
+    for child in media.iterdir():
+        shutil.rmtree(child) if child.is_dir() else child.unlink()
+    assert library.scan() == ScanReport()
+    assert len(library.list_items()) == 5
+    assert library.get_resume_position(sintel.id) == 600.0
+
+
+def test_media_really_deleted_are_removed_even_if_other_files_stay(
+    library: SqliteLibraryService, media: Path
+) -> None:
+    library.add_source(str(media))
+    library.scan()
+    for child in media.iterdir():
+        if child.name != "notes.txt":
+            shutil.rmtree(child) if child.is_dir() else child.unlink()
+    assert library.scan() == ScanReport(removed=5)
+
+
+def test_media_in_an_unreadable_folder_are_kept(
+    library: SqliteLibraryService, media: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library.add_source(str(media))
+    library.scan()
+    show = media / "Pioneer One"
+    real_list = scanner._list_files
+
+    def list_without_show(root: Path) -> tuple[list[Path], list[Path]]:
+        files, unreadable = real_list(root)
+        return [f for f in files if show not in f.parents], [*unreadable, show]
+
+    monkeypatch.setattr(scanner, "_list_files", list_without_show)
+    assert library.scan() == ScanReport()
+    assert len(library.episodes("Pioneer One")) == 2
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read any folder")
+def test_a_folder_without_read_permission_keeps_its_media(
+    library: SqliteLibraryService, media: Path
+) -> None:
+    library.add_source(str(media))
+    library.scan()
+    show = media / "Pioneer One"
+    show.chmod(0)
+    try:
+        assert library.scan().removed == 0
+        assert len(library.episodes("Pioneer One")) == 2
+    finally:
+        show.chmod(0o755)
+
+
+def test_a_file_that_fails_during_the_scan_is_kept(
+    library: SqliteLibraryService, media: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library.add_source(str(media))
+    library.scan()
+    broken = media / "Sintel (2010).mkv"
+    real_stat = scanner._stat
+
+    def flaky_stat(path: Path) -> os.stat_result:
+        if path == broken:
+            raise OSError("share disconnected")
+        return real_stat(path)
+
+    monkeypatch.setattr(scanner, "_stat", flaky_stat)
+    make_file(media / "Tears of Steel (2012).webm")
+    assert library.scan() == ScanReport(added=1)
+    assert library.search("sintel")
+
+
+def test_nested_sources_do_not_clash(library: SqliteLibraryService, media: Path) -> None:
+    library.add_source(str(media))
+    library.add_source(str(media / "Pioneer One"))
+    assert library.scan() == ScanReport(added=5)
+    assert len(library.episodes("Pioneer One")) == 2
+    assert library.scan() == ScanReport()
