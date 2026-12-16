@@ -9,7 +9,7 @@ from centro.core.database import Database
 from centro.core.models import MediaItem, MediaKind, ScanReport, Source
 from centro.core.recognition import ParsedEpisode, parse_filename
 
-VIDEO_EXTENSIONS = {".mkv", ".mp4", ".avi", ".webm", ".mov", ".m4v"}
+VIDEO_EXTENSIONS = {".mkv", ".mp4", ".avi", ".webm", ".mov", ".m4v", ".ogv"}
 AUDIO_EXTENSIONS = {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".wav"}
 
 
