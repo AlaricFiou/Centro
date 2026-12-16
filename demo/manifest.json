@@ -45,6 +45,15 @@
     "source": "https://studio.blender.org/films/spring/"
   },
   {
+    "file": "Caminandes/Season 1/S01E01.ogv",
+    "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Caminandes-_Llama_Drama_-_Short_Movie.ogv",
+    "title": "Caminandes 1: Llama Drama (2013)",
+    "author": "Pablo Vazquez, Beorn Leonard, Francesco Siddi (Blender Foundation)",
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Caminandes-_Llama_Drama_-_Short_Movie.ogv"
+  },
+  {
     "file": "Caminandes/Season 1/S01E02.mp4",
     "peertube": "x3QKwgFXGZQ7yvCTD2wHJA",
     "title": "Caminandes 2: Gran Dillama (2013)",
@@ -61,5 +70,23 @@
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
     "source": "https://studio.blender.org/films/caminandes-3/"
+  },
+  {
+    "file": "Music/Kevin MacLeod/Oddities",
+    "archive": "Oddities-17185",
+    "title": "Oddities (album)",
+    "author": "Kevin MacLeod (incompetech.com)",
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "source": "https://archive.org/details/Oddities-17185"
+  },
+  {
+    "file": "Music/Kevin MacLeod/Jazz Sampler",
+    "archive": "Jazz_Sampler-9619",
+    "title": "Jazz Sampler (album)",
+    "author": "Kevin MacLeod (incompetech.com)",
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "source": "https://archive.org/details/Jazz_Sampler-9619"
   }
 ]
