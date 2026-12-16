@@ -1,0 +1,139 @@
+import pytest
+
+from centro.core.models import MediaItem, MediaKind
+from centro.player.base import PlaybackState, PlaybackStatus
+from centro.ui.playback import PlaybackController
+
+MOVIE = MediaItem("m1", MediaKind.MOVIE, "Sintel", "/m/Sintel.mkv", 2010)
+
+
+class _Library:
+    def __init__(self) -> None:
+        self.resume: dict[str, float] = {}
+        self.watched: dict[str, bool] = {}
+
+    def get(self, item_id):
+        return MOVIE if item_id == "m1" else None
+
+    def get_resume_position(self, item_id):
+        return self.resume.get(item_id, 0.0)
+
+    def set_resume_position(self, item_id, seconds):
+        self.resume[item_id] = seconds
+
+    def set_watched(self, item_id, watched):
+        self.watched[item_id] = watched
+
+
+class _StubPlayer:
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+        self.callbacks: list = []
+        self.broken = False
+
+    def play(self, path, start=0.0):
+        if self.broken:
+            raise RuntimeError("mpv was closed")
+        self.calls.append(("play", path, start))
+
+    def pause(self):
+        self.calls.append(("pause",))
+
+    def resume(self):
+        self.calls.append(("resume",))
+
+    def seek(self, delta):
+        self.calls.append(("seek", delta))
+
+    def set_volume(self, volume):
+        self.calls.append(("volume", volume))
+
+    def stop(self):
+        self.calls.append(("stop",))
+
+    def subscribe(self, callback):
+        self.callbacks.append(callback)
+        return lambda: self.callbacks.remove(callback)
+
+    def emit(self, **changes):
+        state = PlaybackState(**changes)
+        for callback in list(self.callbacks):
+            callback(state)
+
+
+@pytest.fixture
+def setup(qapp):
+    library, player = _Library(), _StubPlayer()
+    controller = PlaybackController(library, lambda: player)
+    return library, player, controller
+
+
+def test_play_starts_at_the_saved_position(setup) -> None:
+    library, player, controller = setup
+    library.resume["m1"] = 120.0
+    controller.play("m1")
+    assert player.calls == [("play", "/m/Sintel.mkv", 120.0)]
+
+
+def test_unknown_item_is_ignored(setup) -> None:
+    _, player, controller = setup
+    controller.play("nope")
+    assert player.calls == []
+
+
+def test_position_is_saved_every_few_seconds(setup) -> None:
+    library, player, controller = setup
+    controller.play("m1")
+    player.emit(status=PlaybackStatus.PLAYING, path="/m/Sintel.mkv", position=3.0)
+    assert "m1" not in library.resume
+    player.emit(status=PlaybackStatus.PLAYING, path="/m/Sintel.mkv", position=12.0)
+    assert library.resume["m1"] == 12.0
+
+
+def test_stop_saves_before_the_player_resets_its_position(setup) -> None:
+    library, player, controller = setup
+    controller.play("m1")
+    player.emit(status=PlaybackStatus.PLAYING, path="/m/Sintel.mkv", position=8.0)
+    player.emit(status=PlaybackStatus.PLAYING, path="/m/Sintel.mkv", position=11.0)
+    assert library.resume["m1"] == 8.0
+    controller.stop()
+    assert library.resume["m1"] == 11.0
+
+
+def test_end_resets_resume_and_marks_watched(setup) -> None:
+    library, player, controller = setup
+    library.resume["m1"] = 600.0
+    controller.play("m1")
+    player.emit(status=PlaybackStatus.ENDED, path="/m/Sintel.mkv", position=900.0, duration=900.0)
+    assert library.resume["m1"] == 0.0
+    assert library.watched["m1"] is True
+    assert ("stop",) in player.calls
+
+
+def test_missing_libmpv_is_reported(qapp) -> None:
+    def no_libmpv():
+        raise OSError("libmpv not found")
+
+    controller = PlaybackController(_Library(), no_libmpv)
+    controller.play("m1")
+    assert "libmpv" in controller.error
+
+
+def test_dead_player_is_replaced(qapp) -> None:
+    dead, fresh = _StubPlayer(), _StubPlayer()
+    dead.broken = True
+    players = iter([dead, fresh])
+    controller = PlaybackController(_Library(), lambda: next(players))
+    controller.play("m1")
+    assert fresh.calls == [("play", "/m/Sintel.mkv", 0.0)]
+
+
+def test_state_changed_ignores_position_updates(setup) -> None:
+    _, player, controller = setup
+    emitted: list[int] = []
+    controller.stateChanged.connect(lambda: emitted.append(1))
+    controller.play("m1")
+    player.emit(status=PlaybackStatus.PLAYING, path="/m/Sintel.mkv", position=1.0)
+    count = len(emitted)
+    player.emit(status=PlaybackStatus.PLAYING, path="/m/Sintel.mkv", position=2.0)
+    assert len(emitted) == count

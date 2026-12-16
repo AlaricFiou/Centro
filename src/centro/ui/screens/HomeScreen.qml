@@ -11,14 +11,17 @@ FocusScope {
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Accueil")
 
-    StackView.onActivated: restoreFocus()
+    StackView.onActivated: {
+        home.refresh()
+        restoreFocus()
+    }
 
     function visibleRows() {
         return [resumeRow, recentRow, sectionsRow].filter(r => r.visible)
     }
 
     function restoreFocus() {
-        const row = lastRow ? lastRow : visibleRows()[0]
+        const row = (lastRow && lastRow.visible) ? lastRow : visibleRows()[0]
         row.focusAt(row.currentIndex)
     }
 

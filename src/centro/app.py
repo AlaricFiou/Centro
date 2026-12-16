@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import locale
+import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from centro import __version__
 from centro.ui.catalog import CatalogData
+
+if TYPE_CHECKING:
+    from centro.core.library import SqliteLibraryService
 
 QML_MAIN = Path(__file__).parent / "ui" / "main.qml"
 
@@ -19,7 +25,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--smoke-test", action="store_true", help="start the UI, then exit immediately (CI)"
     )
+    parser.add_argument(
+        "--media-dir",
+        default=os.environ.get("CENTRO_MEDIA_DIR", "demo-media"),
+        help="folder with films, shows and music (default: CENTRO_MEDIA_DIR or demo-media)",
+    )
     return parser.parse_args(argv)
+
+
+def open_library(db_path: Path, media_dir: Path) -> SqliteLibraryService:
+    """Open the saved library and scan the media folder for new or removed files"""
+    from centro.core.database import Database
+    from centro.core.library import SqliteLibraryService
+
+    library = SqliteLibraryService(Database(db_path))
+    library.add_source(str(media_dir.expanduser().resolve()))
+    library.scan()
+    return library
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,23 +52,33 @@ def main(argv: list[str] | None = None) -> int:
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine
 
-    from centro.core.fake import FakeLibraryService
+    from centro.core.database import default_path
+    from centro.player.mpv import MpvPlayer
     from centro.ui.home import HomeData
+    from centro.ui.playback import PlaybackController
     from centro.ui.theme import load_theme
     from centro.ui.theme_bridge import register_theme
 
     app = QGuiApplication(sys.argv[:1])
+    locale.setlocale(locale.LC_NUMERIC, "C")
     register_theme(load_theme(), parent=app)
 
-    library = FakeLibraryService()  #! TEMPORARY replaced by the real service once it exists
-    library.set_resume_position("m2", 600.0)  #! TEMPORARY: shows the "resume" row in the demo
+    library = open_library(default_path(), Path(args.media_dir))
     home = HomeData(library, parent=app)
+
+    def make_player() -> MpvPlayer:
+        return MpvPlayer(fullscreen="no" if args.windowed else "yes")
+
+    playback = PlaybackController(library, make_player, parent=app)
+
+    app.aboutToQuit.connect(playback.shutdown)
     catalog = CatalogData(library, parent=app)
 
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("home", home)
     engine.rootContext().setContextProperty("catalog", catalog)
     engine.rootContext().setContextProperty("windowed", args.windowed)
+    engine.rootContext().setContextProperty("playback", playback)
 
     qml_errors: list[str] = []
     engine.warnings.connect(lambda warnings: qml_errors.extend(w.toString() for w in warnings))
