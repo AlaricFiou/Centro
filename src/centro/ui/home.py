@@ -15,6 +15,7 @@ class HomeLibrary(Protocol):
 
     def list_items(self) -> list[MediaItem]: ...
     def get_resume_position(self, item_id: str) -> float: ...
+    def recently_added(self) -> list[MediaItem]: ...
 
 
 class HomeData(QObject):
@@ -30,7 +31,7 @@ class HomeData(QObject):
         items = self._library.list_items()
         self._resume.set_items([i for i in items if self._library.get_resume_position(i.id) > 0])
         # Placeholder order: needs an "added at" date from the real library.
-        self._recent.set_items(items)
+        self._recent.set_items(self._library.recently_added())
 
     @Property(QObject, constant=True)
     def resume(self) -> QObject:

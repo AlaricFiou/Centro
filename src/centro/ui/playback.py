@@ -105,6 +105,8 @@ class PlaybackController(QObject):
     def _apply(self, state: PlaybackState) -> None:
         previous = (self._state.status, self._error)
         self._state = state
+        if state.status == PlaybackStatus.STOPPED:
+            self._drop_player()
         if state.status == PlaybackStatus.ERROR:
             self._error = state.error or "Lecture impossible."
         elif state.status != PlaybackStatus.STOPPED or self._error.startswith("Impossible"):
