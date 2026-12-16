@@ -1,0 +1,27 @@
+{
+  "name": "default",
+  "colors": {
+    "background": "#0F1419",
+    "surface": "#1B232D",
+    "text": "#F2F5F8",
+    "textMuted": "#B4BFCC",
+    "accent": "#FFC857",
+    "textOnAccent": "#0F1419",
+    "focus": "#FFC857",
+    "error": "#FF8A80"
+  },
+  "fonts": {
+    "family": "Noto Sans",
+    "sizeBody": 28,
+    "sizeTitle": 44,
+    "sizeCaption": 22
+  },
+  "sizes": {
+    "cardWidth": 240,
+    "cardHeight": 360,
+    "focusBorder": 6,
+    "focusScale": 1.08
+  },
+  "spacing": { "small": 12, "medium": 24, "large": 48 },
+  "radius": { "card": 12 }
+}

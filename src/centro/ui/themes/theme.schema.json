@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Centro theme",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "colors", "fonts", "sizes", "spacing", "radius"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "colors": {
+      "type": "object",
+      "required": ["background", "surface", "text", "textMuted", "accent", "textOnAccent", "focus", "error"],
+      "additionalProperties": { "$ref": "#/$defs/color" }
+    },
+    "fonts": {
+      "type": "object",
+      "required": ["family", "sizeBody", "sizeTitle", "sizeCaption"],
+      "properties": { "family": { "type": "string", "minLength": 1 } },
+      "additionalProperties": { "$ref": "#/$defs/size" }
+    },
+    "sizes": {
+      "type": "object",
+      "required": ["cardWidth", "cardHeight", "focusBorder", "focusScale"],
+      "additionalProperties": { "$ref": "#/$defs/size" }
+    },
+    "spacing": {
+      "type": "object",
+      "required": ["small", "medium", "large"],
+      "additionalProperties": { "$ref": "#/$defs/size" }
+    },
+    "radius": {
+      "type": "object",
+      "required": ["card"],
+      "additionalProperties": { "$ref": "#/$defs/size" }
+    }
+  },
+  "$defs": {
+    "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+    "size": { "type": "number", "exclusiveMinimum": 0 }
+  }
+}

@@ -11,6 +11,11 @@
 
 `main` is protected: no direct push, CI required, one approving review required.
 
+## Branches
+
+Use clear name for the Branches: `<type>/<short-topic>` with the Conventional Commits types
+(`feat/`, `fix/`, `docs/`, `build/`, `chore/`), plus `spike/` for throwaway experiments.
+
 ## Setup
 
 ```sh

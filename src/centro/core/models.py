@@ -23,3 +23,20 @@ class MediaItem:
     season: int | None = None  # episodes only
     episode: int | None = None  # episodes only
     watched: bool = False
+
+
+@dataclass(frozen=True)
+class Source:
+    """A folder registered in the library."""
+
+    id: str
+    path: str
+
+
+@dataclass(frozen=True)
+class ScanReport:
+    """What one scan changed: the proof that the scan is incremental."""
+
+    added: int = 0
+    modified: int = 0
+    removed: int = 0

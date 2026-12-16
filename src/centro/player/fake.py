@@ -26,7 +26,11 @@ class FakePlayer:
 
     def play(self, path: str, start: float = 0.0) -> None:
         self._update(
-            status=PlaybackStatus.PLAYING, path=path, position=start, duration=FAKE_DURATION
+            status=PlaybackStatus.PLAYING,
+            path=path,
+            position=start,
+            duration=FAKE_DURATION,
+            error=None,
         )
 
     def pause(self) -> None:
@@ -38,7 +42,7 @@ class FakePlayer:
             self._update(status=PlaybackStatus.PLAYING)
 
     def seek(self, delta: float) -> None:
-        if self._state.status != PlaybackStatus.STOPPED:
+        if self._state.status in (PlaybackStatus.PLAYING, PlaybackStatus.PAUSED):
             position = min(max(self._state.position + delta, 0.0), self._state.duration)
             self._update(position=position)
 
@@ -46,7 +50,19 @@ class FakePlayer:
         self._update(volume=min(max(volume, 0), 100))
 
     def stop(self) -> None:
-        self._update(status=PlaybackStatus.STOPPED, path=None, position=0.0, duration=0.0)
+        self._update(
+            status=PlaybackStatus.STOPPED, path=None, position=0.0, duration=0.0, error=None
+        )
+
+    # Fake-only helpers (not part of PlayerService): let clients simulate these events.
+
+    def finish(self) -> None:
+        """Simulate the media reaching its end."""
+        self._update(status=PlaybackStatus.ENDED, position=self._state.duration)
+
+    def fail(self, message: str) -> None:
+        """Simulate a playback error."""
+        self._update(status=PlaybackStatus.ERROR, error=message)
 
     def subscribe(self, callback: Callable[[PlaybackState], None]) -> Callable[[], None]:
         self._subscribers.append(callback)

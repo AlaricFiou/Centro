@@ -1,5 +1,7 @@
 import QtQuick
-import QtQuick.Window
+import QtQuick.Controls
+import Centro.Ui
+import "screens"
 
 Window {
     visible: true
@@ -7,13 +9,25 @@ Window {
     width: 1280
     height: 720
     title: "Centro"
-    color: "#0f1115"
+    color: Theme.colors.background
 
-    Text {
-        anchors.centerIn: parent
-        text: "Centro"
-        color: "white"
-        font.pixelSize: 72
-        font.bold: true
+    StackView {
+        id: stack
+        anchors.fill: parent
+        focus: true
+        initialItem: HomeScreen {}
+
+        function back() {
+            if (depth > 1) pop()
+        }
+
+        Keys.onEscapePressed: back()
+        Keys.onBackPressed: back()
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Backspace) {
+                back()
+                event.accepted = true
+            }
+        }
     }
 }
