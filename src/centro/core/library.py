@@ -26,7 +26,10 @@ class SqliteLibraryService:
         return [
             item
             for item in self._db.list_media()
-            if wanted in item.title.lower() or wanted in (item.show_title or "").lower()
+            if any(
+                wanted in (text or "").lower()
+                for text in (item.title, item.show_title, item.artist, item.album)
+            )
         ]
 
     def episodes(self, show_title: str) -> list[MediaItem]:

@@ -25,6 +25,9 @@ class MediaItem:
     watched: bool = False
     overview: str | None = None  # summary from TMDB
     poster: str | None = None  # path of the poster in the local cache
+    artist: str | None = None  # tracks only
+    album: str | None = None  # tracks only
+    track_number: int | None = None  # tracks only
 
 
 @dataclass(frozen=True)

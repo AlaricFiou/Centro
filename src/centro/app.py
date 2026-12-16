@@ -6,6 +6,7 @@ import argparse
 import locale
 import os
 import sys
+import threading
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,7 +14,10 @@ from centro import __version__
 from centro.ui.catalog import CatalogData
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from centro.core.library import SqliteLibraryService
+    from centro.core.tmdb import TmdbClient
 
 QML_MAIN = Path(__file__).parent / "ui" / "main.qml"
 
@@ -44,6 +48,47 @@ def open_library(db_path: Path, media_dir: Path) -> SqliteLibraryService:
     return library
 
 
+def load_env_file(path: Path) -> None:
+    """Read KEY=value lines from a .env file. A variable already set is not replaced"""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
+def start_enrichment(
+    library: SqliteLibraryService,
+    api_key: str | None,
+    make_client: Callable[[str], TmdbClient] | None = None,
+) -> threading.Thread | None:
+    """Look up new films and shows on TMDB in the background, so the UI opens at once
+
+    Without a key nothing happens. Without network the media are tried again next launch.
+    """
+    if not api_key:
+        return None
+    if make_client is None:
+        from centro.core.tmdb import TmdbClient
+
+        make_client = TmdbClient
+
+    def run() -> None:
+        try:
+            report = library.enrich(make_client(api_key))
+            print(f"TMDB: {report}", file=sys.stderr)
+        except Exception as error:
+            # The app must keep working whatever goes wrong with TMDB
+            print(f"TMDB: skipped ({error})", file=sys.stderr)
+
+    thread = threading.Thread(target=run, name="tmdb-enrichment", daemon=True)
+    thread.start()
+    return thread
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
@@ -63,7 +108,10 @@ def main(argv: list[str] | None = None) -> int:
     locale.setlocale(locale.LC_NUMERIC, "C")
     register_theme(load_theme(), parent=app)
 
+    load_env_file(Path(".env"))
     library = open_library(default_path(), Path(args.media_dir))
+    # New titles, summaries and posters show up on the next launch
+    start_enrichment(library, os.environ.get("TMDB_API_KEY"))
     home = HomeData(library, parent=app)
 
     def make_player() -> MpvPlayer:

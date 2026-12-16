@@ -13,7 +13,7 @@ from pathlib import Path
 from centro.core.models import MediaItem, MediaKind, Source
 
 # Increase it and add a step in _migrate when the tables change
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _SCHEMA = """
 CREATE TABLE source (
@@ -50,6 +50,14 @@ ALTER TABLE media ADD COLUMN poster TEXT;
 ALTER TABLE media ADD COLUMN enriched_at REAL;
 """
 
+# Version 3: music tags. Tracks are read again at the next scan to fill them
+_MIGRATION_3 = """
+ALTER TABLE media ADD COLUMN artist TEXT;
+ALTER TABLE media ADD COLUMN album TEXT;
+ALTER TABLE media ADD COLUMN track_number INTEGER;
+UPDATE media SET mtime = -1 WHERE kind = 'track';
+"""
+
 
 @dataclass(frozen=True)
 class FileState:
@@ -82,7 +90,7 @@ class Database:
 
     def _migrate(self) -> None:
         # Each step brings an older database one version up, so no data is lost
-        steps = {1: _SCHEMA, 2: _MIGRATION_2}
+        steps = {1: _SCHEMA, 2: _MIGRATION_2, 3: _MIGRATION_3}
         version = self._conn.execute("PRAGMA user_version").fetchone()[0]
         for target in range(version + 1, SCHEMA_VERSION + 1):
             with self._conn:
@@ -120,13 +128,16 @@ class Database:
             self._conn.execute(
                 """
                 INSERT INTO media (id, source_id, path, size, mtime, kind, title, year,
-                                   show_title, season, episode, watched, added_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   show_title, season, episode, watched, added_at,
+                                   artist, album, track_number)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     path = excluded.path, size = excluded.size, mtime = excluded.mtime,
                     kind = excluded.kind, title = excluded.title, year = excluded.year,
                     show_title = excluded.show_title, season = excluded.season,
-                    episode = excluded.episode, enriched_at = NULL
+                    episode = excluded.episode, artist = excluded.artist,
+                    album = excluded.album, track_number = excluded.track_number,
+                    enriched_at = NULL
                 """,
                 (
                     item.id,
@@ -142,6 +153,9 @@ class Database:
                     item.episode,
                     int(item.watched),
                     time.time(),
+                    item.artist,
+                    item.album,
+                    item.track_number,
                 ),
             )
 
@@ -180,6 +194,14 @@ class Database:
                 "SELECT id, path, size, mtime FROM media WHERE source_id = ?", (source_id,)
             ).fetchall()
         return {row["path"]: FileState(row["id"], row["size"], row["mtime"]) for row in rows}
+
+    def paths_of_other_sources(self, source_id: str) -> set[str]:
+        """Files already saved by the other sources, so nested sources do not clash"""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT path FROM media WHERE source_id != ?", (source_id,)
+            ).fetchall()
+        return {row["path"] for row in rows}
 
     def media_to_enrich(self) -> list[MediaItem]:
         """Movies and episodes not looked up on TMDB yet"""
@@ -251,4 +273,7 @@ def _to_media(row: sqlite3.Row) -> MediaItem:
         watched=bool(row["watched"]),
         overview=row["overview"],
         poster=row["poster"],
+        artist=row["artist"],
+        album=row["album"],
+        track_number=row["track_number"],
     )
