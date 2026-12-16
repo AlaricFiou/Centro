@@ -1,0 +1,65 @@
+[
+  {
+    "file": "bbb_sunflower_1080p_30fps_normal.mp4",
+    "peertube": "pAQiVCgv2CsLg79KKXUoMw",
+    "title": "Big Buck Bunny (2008)",
+    "author": "Blender Foundation",
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "source": "https://peach.blender.org"
+  },
+  {
+    "file": "Elephants.Dream.2006.1024p.x264.mp4",
+    "url": "https://archive.org/download/ElephantsDream/ed_1024_512kb.mp4",
+    "title": "Elephants Dream (2006)",
+    "author": "Blender Foundation",
+    "license": "CC BY 2.5",
+    "license_url": "https://creativecommons.org/licenses/by/2.5/",
+    "source": "https://orange.blender.org"
+  },
+  {
+    "file": "sintel_2010_FINAL.mp4",
+    "peertube": "2PcJe5aZqozRvH7MJ8BTmC",
+    "title": "Sintel (2010)",
+    "author": "Blender Foundation",
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "source": "https://durian.blender.org"
+  },
+  {
+    "file": "tears_of_steel_[2012].mp4",
+    "peertube": "hs1zJY8mdr3iH2JNmxpeGV",
+    "title": "Tears of Steel (2012)",
+    "author": "Blender Foundation",
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0/",
+    "source": "https://mango.blender.org"
+  },
+  {
+    "file": "Spring.2019.720p.mp4",
+    "url": "https://video.blender.org/object-storage/web_videos/3d95fb3d-c866-42c8-9db1-fe82f48ccb95-720.mp4",
+    "title": "Spring (2019)",
+    "author": "Blender Foundation",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "source": "https://studio.blender.org/films/spring/"
+  },
+  {
+    "file": "Caminandes/Season 1/S01E02.mp4",
+    "peertube": "x3QKwgFXGZQ7yvCTD2wHJA",
+    "title": "Caminandes 2: Gran Dillama (2013)",
+    "author": "Blender Foundation",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "source": "https://studio.blender.org/films/caminandes-2/"
+  },
+  {
+    "file": "Caminandes/Season 1/S01E03.mp4",
+    "url": "https://video.blender.org/object-storage/web_videos/23f3ef79-15dc-44c5-aa45-cf92e78a4509-1080.mp4",
+    "title": "Caminandes 3: Llamigos (2016)",
+    "author": "Blender Foundation",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "source": "https://studio.blender.org/films/caminandes-3/"
+  }
+]
