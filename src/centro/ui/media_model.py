@@ -11,6 +11,7 @@ from PySide6.QtCore import (
     QObject,
     QPersistentModelIndex,
     Qt,
+    QUrl,
     Slot,
 )
 
@@ -32,8 +33,21 @@ def describe(item: MediaItem) -> str:
             ]
             return ", ".join(p for p in parts if p)
         case MediaKind.TRACK:
-            return "Morceau"
+            return ", ".join(p for p in (item.artist, item.album) if p) or "Morceau"
     return ""
+
+
+def details(item: MediaItem) -> str:
+    """Genres and runtime on one line, for the detail screen."""
+    parts = list(item.genres)
+    if item.runtime:
+        parts.append(f"{item.runtime} min")
+    return " · ".join(parts)
+
+
+def image_url(path: str | None) -> str:
+    """QML needs a file:// address to load a picture from the disk."""
+    return QUrl.fromLocalFile(path).toString() if path else ""
 
 
 class MediaListModel(QAbstractListModel):
@@ -42,6 +56,7 @@ class MediaListModel(QAbstractListModel):
     SubtitleRole = Qt.ItemDataRole.UserRole + 3
     KindRole = Qt.ItemDataRole.UserRole + 4
     WatchedRole = Qt.ItemDataRole.UserRole + 5
+    PosterRole = Qt.ItemDataRole.UserRole + 6
 
     def __init__(self, items: list[MediaItem] | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -68,6 +83,8 @@ class MediaListModel(QAbstractListModel):
             return str(item.kind)
         if role == self.WatchedRole:
             return item.watched
+        if role == self.PosterRole:
+            return image_url(item.poster)
         return None
 
     def roleNames(self) -> dict[int, QByteArray]:
@@ -77,6 +94,7 @@ class MediaListModel(QAbstractListModel):
             self.SubtitleRole: QByteArray(b"subtitle"),
             self.KindRole: QByteArray(b"kind"),
             self.WatchedRole: QByteArray(b"watched"),
+            self.PosterRole: QByteArray(b"poster"),
         }
 
     def set_items(self, items: list[MediaItem]) -> None:
@@ -99,4 +117,11 @@ class MediaListModel(QAbstractListModel):
             "kind": str(item.kind),
             "year": item.year or 0,
             "watched": item.watched,
+            "poster": image_url(item.poster),
+            "backdrop": image_url(item.backdrop),
+            "overview": item.overview or "",
+            "details": details(item),
+            "cast": ", ".join(item.cast),
+            # Only movies and shows come from TMDB, album covers are local
+            "fromTmdb": item.kind != MediaKind.TRACK and bool(item.overview or item.genres),
         }
