@@ -42,6 +42,18 @@ class MpvPlayer:
         self._mpv.event_callback("end-file")(self._on_end_file)
         self._mpv.event_callback("shutdown")(self._on_shutdown)
 
+        command = getattr(self._mpv, "command", None)
+        if command:
+            for key, action in (
+                ("SPACE", "cycle pause"),
+                ("ENTER", "cycle pause"),
+                ("LEFT", "seek -10"),
+                ("RIGHT", "seek 10"),
+                ("ESC", "quit"),
+                ("BS", "quit"),
+            ):
+                command("keybind", key, action)
+
     @property
     def state(self) -> PlaybackState:
         return self._state

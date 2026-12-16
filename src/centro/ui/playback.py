@@ -1,4 +1,4 @@
-"""Bridges the player service and the library to QML: play, resume, state."""
+"""Bridges the player service and the library to QML: play, resume, state, queue."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Protocol
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
-from centro.core.models import MediaItem
+from centro.core.models import MediaItem, MediaKind
 from centro.player.base import PlaybackState, PlaybackStatus, PlayerService
 
 _SAVE_EVERY = 5.0  # seconds of playback between two saves of the resume position
@@ -20,6 +20,7 @@ class PlaybackLibrary(Protocol):
     def get_resume_position(self, item_id: str) -> float: ...
     def set_resume_position(self, item_id: str, seconds: float) -> None: ...
     def set_watched(self, item_id: str, watched: bool) -> None: ...
+    def following(self, item_id: str) -> list[MediaItem]: ...
 
 
 class PlaybackController(QObject):
@@ -39,6 +40,9 @@ class PlaybackController(QObject):
         self._unsubscribe: Callable[[], None] | None = None
         self._state = PlaybackState()
         self._item: MediaItem | None = None
+        # Next episodes of the show or next tracks of the album, and what was played before
+        self._queue: list[MediaItem] = []
+        self._played: list[MediaItem] = []
         self._last_saved = 0.0
         self._error = ""
         self._received.connect(self._apply)
@@ -51,26 +55,40 @@ class PlaybackController(QObject):
     def error(self) -> str:
         return self._error
 
+    @Property(str, notify=stateChanged)
+    def upNext(self) -> str:
+        """Title of what plays after the current item, empty at the end of the queue"""
+        return self._queue[0].title if self._queue else ""
+
     @Slot(str)
     def play(self, item_id: str) -> None:
         item = self._library.get(item_id)
         if item is None:
             return
-        self._set_error("")
-        self._item = item
-        start = self._library.get_resume_position(item_id)
-        self._last_saved = start
-        for _ in range(2):
-            player = self._ensure_player()
-            if player is None:
-                return
-            try:
-                player.play(item.path, start)
-                return
-            except Exception:
-                # A libmpv closed from its own window cannot play again: replace it once.
-                self._drop_player()
-        self._set_error("Lecture impossible.")
+        self._queue = self._library.following(item_id)
+        self._played = []
+        self._start(item)
+        self.stateChanged.emit()
+
+    @Slot()
+    def next(self) -> None:
+        if not self._queue:
+            return
+        self._save_position()
+        if self._item is not None:
+            self._played.append(self._item)
+        self._start(self._queue.pop(0))
+        self.stateChanged.emit()
+
+    @Slot()
+    def previous(self) -> None:
+        if not self._played:
+            return
+        self._save_position()
+        if self._item is not None:
+            self._queue.insert(0, self._item)
+        self._start(self._played.pop(), from_start=True)
+        self.stateChanged.emit()
 
     @Slot()
     def togglePause(self) -> None:
@@ -105,6 +123,8 @@ class PlaybackController(QObject):
     def _apply(self, state: PlaybackState) -> None:
         previous = (self._state.status, self._error)
         self._state = state
+        if state.status == PlaybackStatus.STOPPED:
+            self._drop_player()
         if state.status == PlaybackStatus.ERROR:
             self._error = state.error or "Lecture impossible."
         elif state.status != PlaybackStatus.STOPPED or self._error.startswith("Impossible"):
@@ -127,7 +147,30 @@ class PlaybackController(QObject):
             self.stateChanged.emit()
 
         if state.status == PlaybackStatus.ENDED and self._player is not None:
-            self._player.stop()  # closes the mpv window: back to the interface
+            if self._queue:
+                # Next episode or next track in the same window
+                self.next()
+            else:
+                self._player.stop()  # closes the mpv window: back to the interface
+
+    def _start(self, item: MediaItem, from_start: bool = False) -> None:
+        self._set_error("")
+        self._item = item
+        # Music always starts at the beginning of the track
+        resume = not from_start and item.kind != MediaKind.TRACK
+        start = self._library.get_resume_position(item.id) if resume else 0.0
+        self._last_saved = start
+        for _ in range(2):
+            player = self._ensure_player()
+            if player is None:
+                return
+            try:
+                player.play(item.path, start)
+                return
+            except Exception:
+                # A libmpv closed from its own window cannot play again: replace it once.
+                self._drop_player()
+        self._set_error("Lecture impossible.")
 
     def _save_position(self) -> None:
         if self._item is None or self._state.status not in (

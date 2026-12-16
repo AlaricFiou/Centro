@@ -6,7 +6,7 @@ The default folder is demo-media. Files already downloaded are skipped.
 An entry of demo/manifest.json gives one of:
 - url: a direct link to the file
 - peertube: the id of a video on video.blender.org
-- archive: the id of an album on archive.org, all its tracks go in the folder "file"
+- archive: the id of an album on archive.org, all its tracks and its cover go in the folder "file"
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ PEERTUBE = "https://video.blender.org"
 ARCHIVE = "https://archive.org"
 MAX_HEIGHT = 720  # enough for the demo and much faster to download than 4K
 AUDIO_PREFERENCE = (".mp3", ".ogg", ".flac")
+IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png")
 # Some sites refuse requests without a user agent
 HEADERS = {"User-Agent": "Centro-demo-installer/1.0 (school project)"}
 
@@ -101,10 +102,30 @@ def _archive_tracks(item: str, folder: str, fetch_json: FetchJson) -> list[tuple
         by_track.setdefault(PurePath(name).stem, name)
     if not by_track:
         raise ValueError(f"no audio file in {item}")
-    return [
+    files = [
         (f"{ARCHIVE}/download/{item}/{urllib.parse.quote(name)}", f"{folder}/{name}")
         for name in sorted(by_track.values())
     ]
+    cover = _cover_of(metadata)
+    if cover:
+        # Saved as cover.jpg so the media center shows it as the album cover
+        suffix = PurePath(cover).suffix.lower()
+        files.append(
+            (f"{ARCHIVE}/download/{item}/{urllib.parse.quote(cover)}", f"{folder}/cover{suffix}")
+        )
+    return files
+
+
+def _cover_of(metadata: dict) -> str | None:
+    images = sorted(
+        f["name"]
+        for f in metadata.get("files", [])
+        if PurePath(f["name"]).suffix.lower() in IMAGE_SUFFIXES and f.get("source") == "original"
+    )
+    for name in images:
+        if any(word in name.lower() for word in ("cover", "front", "folder")):
+            return name
+    return images[0] if images else None
 
 
 def _format_rank(name: str) -> int:

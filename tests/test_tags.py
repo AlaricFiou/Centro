@@ -79,7 +79,16 @@ def test_tracks_of_an_old_database_are_read_again_and_keep_their_data(tmp_path: 
     conn.execute("PRAGMA user_version = 2")
     conn.commit()
     conn.close()
-    for column in ("artist", "album", "track_number"):
+    # Columns added by version 3 and later
+    for column in (
+        "artist",
+        "album",
+        "track_number",
+        "backdrop",
+        "genres",
+        "runtime",
+        "cast_names",
+    ):
         _drop_column(db_path, column)
 
     again = SqliteLibraryService(Database(db_path))

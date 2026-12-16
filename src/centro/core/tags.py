@@ -8,6 +8,11 @@ from pathlib import Path
 
 import mutagen
 from mutagen.easyid3 import EasyID3
+from mutagen.id3 import ID3
+
+# Image files often left next to the tracks of an album
+COVER_NAMES = ("cover", "folder", "front", "album")
+COVER_SUFFIXES = (".jpg", ".jpeg", ".png")
 
 # "01 Title", "01 - Title" or "01. Title" at the start of a file name
 _TRACK_PREFIX = re.compile(r"^(\d{1,3})\s*[-.]?\s+")
@@ -73,3 +78,39 @@ def _number(text: str | None) -> int | None:
     # Tags look like "3", "3/12" or "2009-05-01"
     match = re.match(r"\d+", text or "")
     return int(match.group()) if match else None
+
+
+def read_cover(path: Path) -> bytes | None:
+    """Picture stored inside the music file (MP3, FLAC, M4A), or None"""
+    try:
+        audio = mutagen.File(path)
+    except (mutagen.MutagenError, OSError, ValueError):
+        audio = None
+    for picture in getattr(audio, "pictures", None) or []:
+        return picture.data
+    tags = getattr(audio, "tags", None)
+    if tags is not None and hasattr(tags, "getall"):
+        for frame in tags.getall("APIC"):
+            return frame.data
+    if tags is not None and "covr" in tags:
+        return bytes(tags["covr"][0])
+    if path.suffix.lower() == ".mp3":
+        # Same reason as in _read_tags: the audio part may not be readable
+        try:
+            for frame in ID3(path).getall("APIC"):
+                return frame.data
+        except (mutagen.MutagenError, OSError, ValueError):
+            pass
+    return None
+
+
+def find_cover_file(folder: Path) -> Path | None:
+    """An image like cover.jpg or folder.png next to the tracks"""
+    try:
+        images = sorted(p for p in folder.iterdir() if p.suffix.lower() in COVER_SUFFIXES)
+    except OSError:
+        return None
+    for image in images:
+        if image.stem.lower() in COVER_NAMES:
+            return image
+    return images[0] if len(images) == 1 else None

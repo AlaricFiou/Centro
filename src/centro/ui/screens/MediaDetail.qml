@@ -10,6 +10,7 @@ FocusScope {
 
     Accessible.role: Accessible.Pane
     Accessible.name: item.title ? item.title : ""
+    Accessible.description: item.overview ? item.overview : ""
 
     property real resumeAt: 0
 
@@ -27,22 +28,45 @@ FocusScope {
         playButton.forceActiveFocus()
     }
 
+    // TMDB background, faded so the text stays readable on top of it
+    Image {
+        anchors.fill: parent
+        source: root.item.backdrop ? root.item.backdrop : ""
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        opacity: 0.25
+        Accessible.ignored: true
+    }
+
     Item {
         id: content
         anchors.centerIn: parent
         width: poster.width + Theme.spacing.large + info.width
-        height: poster.height
+        height: Math.max(poster.height, info.height)
 
-        // Fallback visual until enrichment provides a real poster.
         Rectangle {
             id: poster
+            anchors.verticalCenter: parent.verticalCenter
             width: Theme.sizes.cardWidth * 1.5
             height: Theme.sizes.cardHeight * 1.5
             radius: Theme.radius.card
             color: Theme.colors.surface
             Accessible.ignored: true
 
+            Image {
+                id: posterImage
+                anchors.fill: parent
+                source: root.item.poster ? root.item.poster : ""
+                fillMode: root.item.kind === "track" ? Image.PreserveAspectFit
+                                                     : Image.PreserveAspectCrop
+                asynchronous: true
+                clip: true
+                Accessible.ignored: true
+            }
+
+            // First letter when there is no poster
             Text {
+                visible: posterImage.status !== Image.Ready
                 anchors.centerIn: parent
                 text: root.item.title ? root.item.title.charAt(0) : ""
                 color: Theme.colors.textMuted
@@ -76,6 +100,39 @@ FocusScope {
                 color: Theme.colors.textMuted
                 font.family: Theme.fonts.family
                 font.pixelSize: Theme.fonts.sizeBody
+                Accessible.ignored: true
+            }
+            // Genres and runtime, for example "Animation · Fantastique · 15 min"
+            Text {
+                width: parent.width
+                visible: text !== ""
+                text: root.item.details ? root.item.details : ""
+                color: Theme.colors.textMuted
+                font.family: Theme.fonts.family
+                font.pixelSize: Theme.fonts.sizeBody
+                wrapMode: Text.WordWrap
+                Accessible.ignored: true
+            }
+            Text {
+                width: parent.width
+                visible: text !== ""
+                text: root.item.overview ? root.item.overview : ""
+                color: Theme.colors.text
+                font.family: Theme.fonts.family
+                font.pixelSize: Theme.fonts.sizeBody
+                wrapMode: Text.WordWrap
+                maximumLineCount: 6
+                elide: Text.ElideRight
+                Accessible.ignored: true
+            }
+            Text {
+                width: parent.width
+                visible: root.item.cast ? true : false
+                text: root.item.cast ? qsTr("Avec ") + root.item.cast : ""
+                color: Theme.colors.textMuted
+                font.family: Theme.fonts.family
+                font.pixelSize: Theme.fonts.sizeBody
+                wrapMode: Text.WordWrap
                 Accessible.ignored: true
             }
             ActionButton {

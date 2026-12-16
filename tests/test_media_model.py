@@ -26,7 +26,7 @@ def test_model_exposes_roles() -> None:
     assert model.data(first, MediaListModel.TitleRole) == "Sintel"
     assert model.data(first, MediaListModel.SubtitleRole) == "Film, 2010"
     names = {bytes(name).decode() for name in model.roleNames().values()}
-    assert names == {"itemId", "title", "subtitle", "kind", "watched"}
+    assert names == {"itemId", "title", "subtitle", "kind", "watched", "poster"}
 
 
 def test_set_items_replaces_content() -> None:
@@ -42,6 +42,9 @@ class _Library:
     def get_resume_position(self, item_id: str) -> float:
         return 42.0 if item_id == "m1" else 0.0
 
+    def recently_added(self) -> list[MediaItem]:
+        return self.list_items()
+
 
 def test_get_returns_the_fields_used_by_the_detail_screen() -> None:
     model = MediaListModel([MOVIE])
@@ -52,6 +55,12 @@ def test_get_returns_the_fields_used_by_the_detail_screen() -> None:
         "kind": "movie",
         "year": 2010,
         "watched": False,
+        "poster": "",
+        "backdrop": "",
+        "overview": "",
+        "details": "",
+        "cast": "",
+        "fromTmdb": False,
     }
     assert model.get(5) == {}
 

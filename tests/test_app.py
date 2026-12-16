@@ -95,28 +95,27 @@ def test_a_missing_env_file_is_fine(tmp_path: Path):
 
 class FakeLibrary:
     def __init__(self, error: Exception | None = None) -> None:
-        self.keys: list[str] = []
+        self.clients: list[str | None] = []
         self.error = error
 
-    def enrich(self, client: str) -> EnrichReport:
+    def enrich(self, client: str | None) -> EnrichReport:
         if self.error:
             raise self.error
-        self.keys.append(client)
+        self.clients.append(client)
         return EnrichReport(enriched=1)
 
 
-def test_no_key_means_no_enrichment():
+def test_without_a_key_only_covers_are_done():
     library = FakeLibrary()
-    assert start_enrichment(library, None, make_client=str) is None
-    assert start_enrichment(library, "", make_client=str) is None
-    assert library.keys == []
+    start_enrichment(library, None, make_client=str).join(timeout=5)
+    start_enrichment(library, "", make_client=str).join(timeout=5)
+    assert library.clients == [None, None]
 
 
 def test_enrichment_runs_in_the_background_with_the_key():
     library = FakeLibrary()
-    thread = start_enrichment(library, "secret", make_client=str)
-    thread.join(timeout=5)
-    assert library.keys == ["secret"]
+    start_enrichment(library, "secret", make_client=str).join(timeout=5)
+    assert library.clients == ["secret"]
 
 
 def test_a_tmdb_error_does_not_crash_the_app(capsys: pytest.CaptureFixture[str]):

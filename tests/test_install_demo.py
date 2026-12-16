@@ -120,6 +120,7 @@ def test_archive_entry_lists_each_track_once_in_the_preferred_format() -> None:
             "https://archive.org/download/album-1/02%20Night%20Walk.mp3",
             "Music/Artist/Album/02 Night Walk.mp3",
         ),
+        ("https://archive.org/download/album-1/cover.jpg", "Music/Artist/Album/cover.jpg"),
     ]
 
 
@@ -129,3 +130,16 @@ def test_archive_entry_without_audio_is_reported(tmp_path: Path) -> None:
     install_demo.install(folder, [album], lambda _: {"files": [{"name": "cover.jpg"}]})
     assert not (folder / "Music").exists()
     assert (folder / "LICENSES.md").exists()
+
+
+def test_archive_cover_prefers_a_front_image_and_skips_thumbnails() -> None:
+    metadata = {
+        "files": [
+            {"name": "01 Intro.mp3", "source": "original"},
+            {"name": "back.png", "source": "original"},
+            {"name": "Front Art.PNG", "source": "original"},
+            {"name": "__ia_thumb.jpg", "source": "derivative"},
+        ]
+    }
+    files = install_demo.files_to_download({"archive": "a", "file": "Music/A"}, lambda _: metadata)
+    assert files[-1] == ("https://archive.org/download/a/Front%20Art.PNG", "Music/A/cover.png")
