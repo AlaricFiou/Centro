@@ -9,6 +9,7 @@ from pathlib import Path
 from centro.core.database import Database
 from centro.core.models import MediaItem, MediaKind, ScanReport, Source
 from centro.core.recognition import ParsedEpisode, parse_filename
+from centro.core.tags import read_track
 
 VIDEO_EXTENSIONS = {".mkv", ".mp4", ".avi", ".webm", ".mov", ".m4v", ".ogv"}
 AUDIO_EXTENSIONS = {".mp3", ".flac", ".ogg", ".opus", ".m4a", ".wav"}
@@ -107,9 +108,17 @@ def _kind_of(path: Path) -> MediaKind | None:
 
 def _recognize(media_id: str, path: Path, kind: MediaKind) -> MediaItem:
     if kind == MediaKind.TRACK:
-        # Artist and album will come from the audio tags in a next step
-        title = path.stem.replace("_", " ").replace(".", " ").strip()
-        return MediaItem(media_id, MediaKind.TRACK, title, str(path))
+        track = read_track(path)
+        return MediaItem(
+            media_id,
+            MediaKind.TRACK,
+            track.title,
+            str(path),
+            track.year,
+            artist=track.artist,
+            album=track.album,
+            track_number=track.number,
+        )
 
     parsed = parse_filename(path)
     if isinstance(parsed, ParsedEpisode):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import threading
@@ -13,7 +14,7 @@ from pathlib import Path
 from centro.core.models import MediaItem, MediaKind, Source
 
 # Increase it and add a step in _migrate when the tables change
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
 
 _SCHEMA = """
 CREATE TABLE source (
@@ -50,6 +51,23 @@ ALTER TABLE media ADD COLUMN poster TEXT;
 ALTER TABLE media ADD COLUMN enriched_at REAL;
 """
 
+# Version 3: music tags. Tracks are read again at the next scan to fill them
+_MIGRATION_3 = """
+ALTER TABLE media ADD COLUMN artist TEXT;
+ALTER TABLE media ADD COLUMN album TEXT;
+ALTER TABLE media ADD COLUMN track_number INTEGER;
+UPDATE media SET mtime = -1 WHERE kind = 'track';
+"""
+
+# Version 4: more TMDB details and album covers. Found media are looked up again to get them
+_MIGRATION_4 = """
+ALTER TABLE media ADD COLUMN backdrop TEXT;
+ALTER TABLE media ADD COLUMN genres TEXT;
+ALTER TABLE media ADD COLUMN runtime INTEGER;
+ALTER TABLE media ADD COLUMN cast_names TEXT;
+UPDATE media SET enriched_at = NULL WHERE tmdb_id IS NOT NULL;
+"""
+
 
 @dataclass(frozen=True)
 class FileState:
@@ -82,7 +100,7 @@ class Database:
 
     def _migrate(self) -> None:
         # Each step brings an older database one version up, so no data is lost
-        steps = {1: _SCHEMA, 2: _MIGRATION_2}
+        steps = {1: _SCHEMA, 2: _MIGRATION_2, 3: _MIGRATION_3, 4: _MIGRATION_4}
         version = self._conn.execute("PRAGMA user_version").fetchone()[0]
         for target in range(version + 1, SCHEMA_VERSION + 1):
             with self._conn:
@@ -120,13 +138,16 @@ class Database:
             self._conn.execute(
                 """
                 INSERT INTO media (id, source_id, path, size, mtime, kind, title, year,
-                                   show_title, season, episode, watched, added_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   show_title, season, episode, watched, added_at,
+                                   artist, album, track_number)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     path = excluded.path, size = excluded.size, mtime = excluded.mtime,
                     kind = excluded.kind, title = excluded.title, year = excluded.year,
                     show_title = excluded.show_title, season = excluded.season,
-                    episode = excluded.episode, enriched_at = NULL
+                    episode = excluded.episode, artist = excluded.artist,
+                    album = excluded.album, track_number = excluded.track_number,
+                    enriched_at = NULL
                 """,
                 (
                     item.id,
@@ -142,6 +163,9 @@ class Database:
                     item.episode,
                     int(item.watched),
                     time.time(),
+                    item.artist,
+                    item.album,
+                    item.track_number,
                 ),
             )
 
@@ -190,11 +214,10 @@ class Database:
         return {row["path"] for row in rows}
 
     def media_to_enrich(self) -> list[MediaItem]:
-        """Movies and episodes not looked up on TMDB yet"""
+        """Media not looked up yet: movies and episodes on TMDB, tracks for their cover"""
         with self._lock:
             rows = self._conn.execute(
-                "SELECT * FROM media WHERE enriched_at IS NULL AND kind IN (?, ?) ORDER BY rowid",
-                (str(MediaKind.MOVIE), str(MediaKind.EPISODE)),
+                "SELECT * FROM media WHERE enriched_at IS NULL ORDER BY rowid"
             ).fetchall()
         return [_to_media(row) for row in rows]
 
@@ -206,15 +229,40 @@ class Database:
         year: int | None,
         overview: str,
         poster: str | None,
+        backdrop: str | None = None,
+        genres: tuple[str, ...] = (),
+        runtime: int | None = None,
+        cast: tuple[str, ...] = (),
     ) -> None:
         with self._lock, self._conn:
             self._conn.execute(
                 """
                 UPDATE media SET tmdb_id = ?, title = ?, year = ?, overview = ?, poster = ?,
+                                 backdrop = ?, genres = ?, runtime = ?, cast_names = ?,
                                  enriched_at = ?
                 WHERE id = ?
                 """,
-                (tmdb_id, title, year, overview, poster, time.time(), media_id),
+                (
+                    tmdb_id,
+                    title,
+                    year,
+                    overview,
+                    poster,
+                    backdrop,
+                    json.dumps(list(genres)),
+                    runtime,
+                    json.dumps(list(cast)),
+                    time.time(),
+                    media_id,
+                ),
+            )
+
+    def save_cover(self, media_id: str, cover: str | None) -> None:
+        """Album cover of a track, found in the file or its folder"""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE media SET poster = ?, enriched_at = ? WHERE id = ?",
+                (cover, time.time(), media_id),
             )
 
     def mark_enriched(self, media_id: str) -> None:
@@ -259,4 +307,15 @@ def _to_media(row: sqlite3.Row) -> MediaItem:
         watched=bool(row["watched"]),
         overview=row["overview"],
         poster=row["poster"],
+        artist=row["artist"],
+        album=row["album"],
+        track_number=row["track_number"],
+        backdrop=row["backdrop"],
+        genres=_names(row["genres"]),
+        runtime=row["runtime"],
+        cast=_names(row["cast_names"]),
     )
+
+
+def _names(text: str | None) -> tuple[str, ...]:
+    return tuple(json.loads(text)) if text else ()

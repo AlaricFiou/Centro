@@ -26,7 +26,10 @@ class SqliteLibraryService:
         return [
             item
             for item in self._db.list_media()
-            if wanted in item.title.lower() or wanted in (item.show_title or "").lower()
+            if any(
+                wanted in (text or "").lower()
+                for text in (item.title, item.show_title, item.artist, item.album)
+            )
         ]
 
     def episodes(self, show_title: str) -> list[MediaItem]:
@@ -37,6 +40,24 @@ class SqliteLibraryService:
             if (item.show_title or "").lower() == wanted
         ]
         return sorted(found, key=lambda item: (item.season or 0, item.episode or 0))
+
+    def album_tracks(self, track: MediaItem) -> list[MediaItem]:
+        """Tracks of the same album, in the order of the album"""
+        key = _album_key(track)
+        found = [t for t in self._db.list_media(MediaKind.TRACK) if _album_key(t) == key]
+        return sorted(found, key=lambda t: (t.track_number or 0, t.title.lower(), t.path))
+
+    def following(self, item_id: str) -> list[MediaItem]:
+        """What plays after this item: the next episodes of the show or the next album tracks"""
+        item = self._db.get_media(item_id)
+        if item is None or item.kind == MediaKind.MOVIE:
+            return []
+        if item.kind == MediaKind.EPISODE:
+            group = self.episodes(item.show_title) if item.show_title else []
+        else:
+            group = self.album_tracks(item)
+        ids = [i.id for i in group]
+        return group[ids.index(item_id) + 1 :] if item_id in ids else []
 
     def recently_added(self, limit: int = 20) -> list[MediaItem]:
         return self._db.recently_added(limit)
@@ -67,7 +88,9 @@ class SqliteLibraryService:
             )
         return total
 
-    def enrich(self, client: TmdbClient, cache_dir: Path | None = None) -> EnrichReport:
+    def enrich(
+        self, client: TmdbClient | None = None, cache_dir: Path | None = None
+    ) -> EnrichReport:
         """Blocking call that uses the network: run it outside the UI thread"""
         return enrich(self._db, client, cache_dir or default_cache_dir())
 
@@ -79,3 +102,10 @@ class SqliteLibraryService:
 
     def set_resume_position(self, item_id: str, seconds: float) -> None:
         self._db.set_resume_position(item_id, seconds)
+
+
+def _album_key(track: MediaItem) -> tuple[str, str]:
+    # Without an album tag, the tracks of one folder make one album
+    if track.album:
+        return ((track.artist or "").lower(), track.album.lower())
+    return ("", str(Path(track.path).parent))

@@ -24,7 +24,14 @@ class MediaItem:
     episode: int | None = None  # episodes only
     watched: bool = False
     overview: str | None = None  # summary from TMDB
-    poster: str | None = None  # path of the poster in the local cache
+    poster: str | None = None  # path of the poster or album cover in the local cache
+    artist: str | None = None  # tracks only
+    album: str | None = None  # tracks only
+    track_number: int | None = None  # tracks only
+    backdrop: str | None = None  # path of the background image in the local cache
+    genres: tuple[str, ...] = ()
+    runtime: int | None = None  # minutes
+    cast: tuple[str, ...] = ()  # main actors
 
 
 @dataclass(frozen=True)
