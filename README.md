@@ -59,31 +59,22 @@ Detailed justification: [technical choices](docs/technique/choix-techniques.md) 
 | libmpv | `sudo apt install libmpv2` (Debian/Ubuntu), `sudo dnf install mpv-libs` (Fedora) |
 | System keyring | GNOME Keyring or KWallet, for network share credentials |
 | Docker (optional) | to simulate an SMB share with the demo library |
+| To run the AppImage | `sudo apt install libfuse2t64`, or set `APPIMAGE_EXTRACT_AND_RUN=1` |
 
 uv installs the Python dependencies (PySide6, python-mpv…) at the versions locked in `uv.lock`.
 
-## Installation
+## Install and run
 
 ```sh
-git clone https://github.com/EpitechPGE3-2026/G-PRO-500-PAR-5-1-professionalwork-39.git centro
-cd centro
+git clone https://github.com/AlaricFiou/Centro.git
+cd Centro
 uv sync
-cp .env.example .env
-uv run pre-commit install
+uv run python -m centro --windowed   # development window
+uv run python -m centro              # fullscreen
 ```
 
-- `uv sync` creates the `.venv/` virtual environment and installs everything. No need for `pip` or `venv`.
-- If launching prints `OSError: cannot load library 'libmpv.so'`, libmpv is not installed.
-
-## Running
-
-```sh
-uv run centro                       # living-room interface, fullscreen
-uv run centro --windowed            # windowed, for development
-uv run centro --play video.mp4      # plays a file directly (playback engine test)
-```
-
-Run `uv run` commands from the repository root.
+Controls: arrow keys to move, Enter to open, Esc or Backspace to go back.
+Contributors: run `uv run pre-commit install` once.
 
 ## Controls
 
@@ -139,12 +130,18 @@ uv run ruff format .        # formatting
 Tests need neither a display nor libmpv: the playback engine and the external APIs
 (TMDB, MusicBrainz) are mocked. They pass without an internet connection.
 
+## Package
+
+CI builds an AppImage on every pull request and every merge, available as a pipeline
+artifact. See [`packaging/README.md`](packaging/README.md).
+
 ## Documentation
 
 - [User documentation](docs/utilisateur/): install, add sources, use the remote control
 - [Extension developer guide](docs/extensions/): API, manifest, permissions, tutorial
 - [Technical documentation](docs/technique/): [technical choices](docs/technique/choix-techniques.md), [architecture](docs/technique/architecture.md), data model, control API, CI/CD
 - [Architecture decision records (ADRs)](docs/adr/)
+- [Brand guide](docs/brand-guide.md)
 
 ## Contributing
 
@@ -156,16 +153,11 @@ The `main` branch is protected. On every pull request, CI (GitHub Actions) runs 
 tests and build: a PR whose CI fails cannot be merged.
 Details are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## AI usage
+## Use of AI tools
 
-As required by the brief, the use of AI tools is declared here. The team remains responsible for everything
-it delivers, and every member can explain any part of the project.
-
-| Tool | Usage | Verification |
-| --- | --- | --- |
-| Claude (Anthropic) | Help comparing technologies and writing the technical documentation and ADRs | Reviewed, discussed and validated by the team |
-
-This table is updated throughout the project (code, tests, documentation, visuals).
+We used Claude (Anthropic) as an assistant for: reviewing the code, make tests.
+Everything it produced was reviewed, tested and committed by us, and each member can
+explain any part of the code.
 
 ## License and credits
 
