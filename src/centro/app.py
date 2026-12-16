@@ -25,6 +25,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--smoke-test", action="store_true", help="start the UI, then exit immediately (CI)"
     )
+    parser.add_argument("--source", action="append", default=[], help="media folder to add")
     parser.add_argument(
         "--media-dir",
         default=os.environ.get("CENTRO_MEDIA_DIR", "demo-media"),
@@ -48,10 +49,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
     # Qt is imported late so that `--version` stays instant and never needs a display.
-    from PySide6.QtCore import QTimer, QUrl
+    import threading
+
+    from PySide6.QtCore import QObject, QTimer, QUrl, Signal
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine
 
+    from centro.core.database import Database, default_path
+    from centro.core.library import SqliteLibraryService
     from centro.core.database import default_path
     from centro.player.mpv import MpvPlayer
     from centro.ui.home import HomeData
@@ -59,20 +64,44 @@ def main(argv: list[str] | None = None) -> int:
     from centro.ui.theme import load_theme
     from centro.ui.theme_bridge import register_theme
 
+    class ScanDone(QObject):
+        done = Signal()
+
     app = QGuiApplication(sys.argv[:1])
     locale.setlocale(locale.LC_NUMERIC, "C")
     register_theme(load_theme(), parent=app)
 
+    # ? Chargement de la librairie
+    library = SqliteLibraryService(Database(default_path()))
+    for folder in args.source:
+        path = Path(folder).expanduser().resolve()
+        if path.is_dir():
+            library.add_source(str(path))
+        else:
+            print(f"Dossier introuvable : {path}", file=sys.stderr)
     library = open_library(default_path(), Path(args.media_dir))
     home = HomeData(library, parent=app)
 
     def make_player() -> MpvPlayer:
-        return MpvPlayer(fullscreen="no" if args.windowed else "yes")
+        return MpvPlayer(fullscreen="no" if args.windowed else "yes", force_window="yes")
 
     playback = PlaybackController(library, make_player, parent=app)
 
     app.aboutToQuit.connect(playback.shutdown)
     catalog = CatalogData(library, parent=app)
+
+    # ? Scanner
+    scan_done = ScanDone(app)
+    scan_done.done.connect(home.refresh)
+    scan_done.done.connect(catalog.refresh)
+
+    def scan() -> None:
+        try:
+            library.scan()
+        finally:
+            scan_done.done.emit()
+
+    threading.Thread(target=scan, daemon=True).start()
 
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("home", home)

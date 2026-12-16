@@ -42,6 +42,9 @@ class _Library:
     def get_resume_position(self, item_id: str) -> float:
         return 42.0 if item_id == "m1" else 0.0
 
+    def recently_added(self) -> list[MediaItem]:
+        return self.list_items()
+
 
 def test_get_returns_the_fields_used_by_the_detail_screen() -> None:
     model = MediaListModel([MOVIE])

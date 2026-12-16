@@ -49,6 +49,10 @@ FocusScope {
         const stack = root.StackView.view
         if (entry.section === "movies")
             stack.push(Qt.resolvedUrl("FilmsScreen.qml"))
+        else if (entry.section === "series")
+            stack.push(Qt.resolvedUrl("GridScreen.qml"), { heading: entry.title, model: catalog.shows, group: "show" })
+        else if (entry.section === "music")
+            stack.push(Qt.resolvedUrl("GridScreen.qml"), { heading: entry.title, model: catalog.albums, group: "album" })
         else
             stack.push(Qt.resolvedUrl("PlaceholderScreen.qml"), { heading: entry.title })
     }
