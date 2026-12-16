@@ -23,6 +23,8 @@ class MediaItem:
     season: int | None = None  # episodes only
     episode: int | None = None  # episodes only
     watched: bool = False
+    overview: str | None = None  # summary from TMDB
+    poster: str | None = None  # path of the poster in the local cache
 
 
 @dataclass(frozen=True)
