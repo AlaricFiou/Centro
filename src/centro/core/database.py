@@ -13,7 +13,7 @@ from pathlib import Path
 from centro.core.models import MediaItem, MediaKind, Source
 
 # Increase it and add a step in _migrate when the tables change
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _SCHEMA = """
 CREATE TABLE source (
@@ -40,6 +40,14 @@ CREATE TABLE media (
 
 CREATE INDEX media_source ON media(source_id);
 CREATE INDEX media_kind ON media(kind);
+"""
+
+# Version 2: what the enrichment found on TMDB
+_MIGRATION_2 = """
+ALTER TABLE media ADD COLUMN tmdb_id INTEGER;
+ALTER TABLE media ADD COLUMN overview TEXT;
+ALTER TABLE media ADD COLUMN poster TEXT;
+ALTER TABLE media ADD COLUMN enriched_at REAL;
 """
 
 
@@ -73,11 +81,13 @@ class Database:
         self._conn.close()
 
     def _migrate(self) -> None:
+        # Each step brings an older database one version up, so no data is lost
+        steps = {1: _SCHEMA, 2: _MIGRATION_2}
         version = self._conn.execute("PRAGMA user_version").fetchone()[0]
-        if version == 0:
+        for target in range(version + 1, SCHEMA_VERSION + 1):
             with self._conn:
-                self._conn.executescript(_SCHEMA)
-                self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                self._conn.executescript(steps[target])
+                self._conn.execute(f"PRAGMA user_version = {target}")
 
     def add_source(self, path: str) -> Source:
         """Add a folder. Adding the same folder twice returns the existing source"""
@@ -116,7 +126,7 @@ class Database:
                     path = excluded.path, size = excluded.size, mtime = excluded.mtime,
                     kind = excluded.kind, title = excluded.title, year = excluded.year,
                     show_title = excluded.show_title, season = excluded.season,
-                    episode = excluded.episode
+                    episode = excluded.episode, enriched_at = NULL
                 """,
                 (
                     item.id,
@@ -171,6 +181,41 @@ class Database:
             ).fetchall()
         return {row["path"]: FileState(row["id"], row["size"], row["mtime"]) for row in rows}
 
+    def media_to_enrich(self) -> list[MediaItem]:
+        """Movies and episodes not looked up on TMDB yet"""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM media WHERE enriched_at IS NULL AND kind IN (?, ?) ORDER BY rowid",
+                (str(MediaKind.MOVIE), str(MediaKind.EPISODE)),
+            ).fetchall()
+        return [_to_media(row) for row in rows]
+
+    def save_enrichment(
+        self,
+        media_id: str,
+        tmdb_id: int,
+        title: str,
+        year: int | None,
+        overview: str,
+        poster: str | None,
+    ) -> None:
+        with self._lock, self._conn:
+            self._conn.execute(
+                """
+                UPDATE media SET tmdb_id = ?, title = ?, year = ?, overview = ?, poster = ?,
+                                 enriched_at = ?
+                WHERE id = ?
+                """,
+                (tmdb_id, title, year, overview, poster, time.time(), media_id),
+            )
+
+    def mark_enriched(self, media_id: str) -> None:
+        """Nothing was found on TMDB: do not look again until the file changes"""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE media SET enriched_at = ? WHERE id = ?", (time.time(), media_id)
+            )
+
     def set_watched(self, media_id: str, watched: bool) -> None:
         with self._lock, self._conn:
             self._conn.execute(
@@ -204,4 +249,6 @@ def _to_media(row: sqlite3.Row) -> MediaItem:
         season=row["season"],
         episode=row["episode"],
         watched=bool(row["watched"]),
+        overview=row["overview"],
+        poster=row["poster"],
     )
