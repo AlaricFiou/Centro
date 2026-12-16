@@ -171,6 +171,14 @@ class Database:
             ).fetchall()
         return {row["path"]: FileState(row["id"], row["size"], row["mtime"]) for row in rows}
 
+    def paths_of_other_sources(self, source_id: str) -> set[str]:
+        """Files already saved by the other sources, so nested sources do not clash"""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT path FROM media WHERE source_id != ?", (source_id,)
+            ).fetchall()
+        return {row["path"] for row in rows}
+
     def set_watched(self, media_id: str, watched: bool) -> None:
         with self._lock, self._conn:
             self._conn.execute(
