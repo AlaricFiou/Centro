@@ -9,10 +9,13 @@ import json
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 API = "https://api.themoviedb.org/3"
 IMAGES = "https://image.tmdb.org/t/p/w500"
+# Backgrounds fill a TV screen, so they are bigger than the posters
+BACKDROPS = "https://image.tmdb.org/t/p/w1280"
+CAST_SIZE = 5
 
 FetchJson = Callable[[str], dict]
 
@@ -24,6 +27,10 @@ class TmdbMatch:
     year: int | None
     overview: str
     poster_url: str | None
+    backdrop_url: str | None = None
+    genres: tuple[str, ...] = ()
+    runtime: int | None = None  # minutes, one episode for a show
+    cast: tuple[str, ...] = ()
 
 
 def _fetch_json(url: str) -> dict:
@@ -72,6 +79,24 @@ class TmdbClient:
             poster_url=_image(best.get("poster_path")),
         )
 
+    def with_details(self, match: TmdbMatch, kind: str) -> TmdbMatch:
+        """Add background, genres, runtime and main actors. kind is "movie" or "tv" """
+        query = {"api_key": self._api_key, "language": self._language}
+        query["append_to_response"] = "credits"
+        url = f"{API}/{kind}/{match.tmdb_id}?{urllib.parse.urlencode(query)}"
+        data = self._fetch_json(url)
+        runtime = data.get("runtime")
+        if runtime is None and data.get("episode_run_time"):
+            runtime = data["episode_run_time"][0]
+        actors = (data.get("credits") or {}).get("cast") or []
+        return replace(
+            match,
+            backdrop_url=_image(data.get("backdrop_path"), BACKDROPS),
+            genres=tuple(g["name"] for g in data.get("genres") or [] if g.get("name")),
+            runtime=runtime or None,
+            cast=tuple(a["name"] for a in actors[:CAST_SIZE] if a.get("name")),
+        )
+
     def _search(self, kind: str, params: dict[str, str]) -> list[dict]:
         query = {**params, "api_key": self._api_key, "language": self._language}
         url = f"{API}/search/{kind}?{urllib.parse.urlencode(query)}"
@@ -114,5 +139,5 @@ def _year(date: str | None) -> int | None:
     return int(date[:4]) if date and date[:4].isdigit() else None
 
 
-def _image(path: str | None) -> str | None:
-    return f"{IMAGES}{path}" if path else None
+def _image(path: str | None, base: str = IMAGES) -> str | None:
+    return f"{base}{path}" if path else None

@@ -60,6 +60,21 @@ SHOW_RESULTS = {
 }
 
 
+DETAILS = {
+    45745: {
+        "runtime": 15,
+        "backdrop_path": "/sintel-back.jpg",
+        "genres": [{"id": 16, "name": "Animation"}, {"id": 14, "name": "Fantastique"}],
+        "credits": {"cast": [{"name": f"Actor {n}"} for n in range(8)]},
+    },
+    65045: {
+        "episode_run_time": [3],
+        "genres": [{"id": 35, "name": "Comédie"}],
+        "credits": {"cast": []},
+    },
+}
+
+
 class FakeTmdb:
     """Answers like the TMDB API and records every request"""
 
@@ -73,6 +88,9 @@ class FakeTmdb:
         parsed = urlparse(url)
         params = parse_qs(parsed.query)
         self.requests.append((parsed.path, params))
+        if "/search/" not in parsed.path:
+            # Details of one movie or show: /3/movie/45745 or /3/tv/65045
+            return DETAILS.get(int(parsed.path.rsplit("/", 1)[1]), {})
         query = params["query"][0]
         table = MOVIE_RESULTS if parsed.path.endswith("/movie") else SHOW_RESULTS
         found = {key.lower(): value for key, value in table.items()}.get(query.lower())
@@ -127,7 +145,7 @@ def test_episodes_get_the_show_poster_with_one_search_per_show(
     assert episode.poster == db.get_media("e1").poster
 
 
-def test_report_counts_and_music_is_left_for_musicbrainz(
+def test_report_counts_and_a_track_without_cover_has_none(
     db: Database, tmdb: FakeTmdb, tmp_path: Path
 ) -> None:
     assert run(db, tmdb, tmp_path) == EnrichReport(enriched=3, not_found=1)
@@ -236,3 +254,94 @@ def test_the_library_enriches_with_its_own_database(
     sintel = library.list_items()[0]
     assert sintel.title == "Sintel"
     assert Path(sintel.poster).parent == tmp_path / "posters"
+
+
+def test_movies_get_background_genres_runtime_and_main_actors(
+    db: Database, tmdb: FakeTmdb, tmp_path: Path
+) -> None:
+    run(db, tmdb, tmp_path)
+    sintel = db.get_media("m1")
+    assert Path(sintel.backdrop).read_text() == "https://image.tmdb.org/t/p/w1280/sintel-back.jpg"
+    assert sintel.genres == ("Animation", "Fantastique")
+    assert sintel.runtime == 15
+    assert sintel.cast == ("Actor 0", "Actor 1", "Actor 2", "Actor 3", "Actor 4")
+
+
+def test_details_are_asked_with_credits_in_one_request(tmdb: FakeTmdb) -> None:
+    client = TmdbClient("key", fetch_json=tmdb)
+    client.with_details(client.search_movie("sintel", 2010), "movie")
+    path, params = tmdb.requests[-1]
+    assert path == "/3/movie/45745" and params["append_to_response"] == ["credits"]
+
+
+def test_shows_use_the_episode_runtime_and_one_details_request(
+    db: Database, tmdb: FakeTmdb, tmp_path: Path
+) -> None:
+    run(db, tmdb, tmp_path)
+    episode = db.get_media("e1")
+    assert (episode.runtime, episode.genres, episode.cast) == (3, ("Comédie",), ())
+    assert [path for path, _ in tmdb.requests].count("/3/tv/65045") == 1
+
+
+def test_a_track_gets_the_cover_image_of_its_folder(tmp_path: Path, tmdb: FakeTmdb) -> None:
+    album = tmp_path / "Oddities"
+    album.mkdir()
+    (album / "cover.jpg").write_bytes(b"\xff\xd8 a jpeg")
+    (album / "01 Anachronist.mp3").write_bytes(b"")
+    (album / "02 Corncob.mp3").write_bytes(b"")
+    db = Database()
+    source = db.add_source(str(album)).id
+    for n, name in enumerate(("01 Anachronist.mp3", "02 Corncob.mp3")):
+        track = MediaItem(f"t{n}", MediaKind.TRACK, name, str(album / name))
+        db.save_media(track, source, size=1, mtime=1.0)
+
+    report = run(db, tmdb, tmp_path / "cache")
+    assert report.covers == 2 and tmdb.requests == []
+    first, second = db.get_media("t0").poster, db.get_media("t1").poster
+    assert first == second and Path(first).read_bytes() == b"\xff\xd8 a jpeg"
+
+
+def test_a_picture_inside_the_file_wins_over_the_folder(tmp_path: Path, tmdb: FakeTmdb) -> None:
+    from mutagen.id3 import APIC, ID3
+
+    song = tmp_path / "song.mp3"
+    song.write_bytes(b"\x00" * 32)
+    tags = ID3()
+    tags.add(APIC(encoding=3, mime="image/png", type=3, desc="", data=b"\x89PNG inside"))
+    tags.save(song)
+    (tmp_path / "cover.jpg").write_bytes(b"folder image")
+    db = Database()
+    source = db.add_source(str(tmp_path)).id
+    db.save_media(MediaItem("t1", MediaKind.TRACK, "song", str(song)), source, 1, 1.0)
+
+    run(db, tmdb, tmp_path / "cache")
+    cover = Path(db.get_media("t1").poster)
+    assert cover.suffix == ".png" and cover.read_bytes() == b"\x89PNG inside"
+
+
+def test_found_media_are_looked_up_again_after_the_upgrade(tmp_path: Path) -> None:
+    path = tmp_path / "v3.db"
+    db = Database(path)
+    source = db.add_source("/media").id
+    db.save_media(SINTEL, source, size=1, mtime=1.0)
+    db.save_media(UNKNOWN, source, size=1, mtime=1.0)
+    db.save_enrichment("m1", 45745, "Sintel", 2010, "A girl.", None)
+    db.mark_enriched("m2")
+    db.close()
+    conn = sqlite3.connect(path)
+    for column in ("backdrop", "genres", "runtime", "cast_names"):
+        conn.execute(f"ALTER TABLE media DROP COLUMN {column}")
+    conn.execute("PRAGMA user_version = 3")
+    conn.commit()
+    conn.close()
+
+    upgraded = Database(path)
+    # Sintel was found before, so it gets its new details. bbb was not found, it stays skipped
+    assert [m.id for m in upgraded.media_to_enrich()] == ["m1"]
+    upgraded.close()
+
+
+def test_without_a_key_only_covers_are_done(db: Database, tmp_path: Path) -> None:
+    assert enrich(db, None, tmp_path) == EnrichReport()
+    # Movies stay waiting for a key, they are not marked as not found
+    assert {m.id for m in db.media_to_enrich()} == {"m1", "m2", "e1", "e2"}

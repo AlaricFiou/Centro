@@ -64,13 +64,11 @@ def start_enrichment(
     library: SqliteLibraryService,
     api_key: str | None,
     make_client: Callable[[str], TmdbClient] | None = None,
-) -> threading.Thread | None:
-    """Look up new films and shows on TMDB in the background, so the UI opens at once
+) -> threading.Thread:
+    """Add TMDB details and album covers in the background, so the UI opens at once
 
-    Without a key nothing happens. Without network the media are tried again next launch.
+    Without a key only the album covers are done. Without network TMDB is tried next launch.
     """
-    if not api_key:
-        return None
     if make_client is None:
         from centro.core.tmdb import TmdbClient
 
@@ -78,13 +76,13 @@ def start_enrichment(
 
     def run() -> None:
         try:
-            report = library.enrich(make_client(api_key))
-            print(f"TMDB: {report}", file=sys.stderr)
+            report = library.enrich(make_client(api_key) if api_key else None)
+            print(f"Enrichment: {report}", file=sys.stderr)
         except Exception as error:
             # The app must keep working whatever goes wrong with TMDB
-            print(f"TMDB: skipped ({error})", file=sys.stderr)
+            print(f"Enrichment: skipped ({error})", file=sys.stderr)
 
-    thread = threading.Thread(target=run, name="tmdb-enrichment", daemon=True)
+    thread = threading.Thread(target=run, name="enrichment", daemon=True)
     thread.start()
     return thread
 

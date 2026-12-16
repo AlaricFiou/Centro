@@ -70,7 +70,9 @@ class SqliteLibraryService:
             )
         return total
 
-    def enrich(self, client: TmdbClient, cache_dir: Path | None = None) -> EnrichReport:
+    def enrich(
+        self, client: TmdbClient | None = None, cache_dir: Path | None = None
+    ) -> EnrichReport:
         """Blocking call that uses the network: run it outside the UI thread"""
         return enrich(self._db, client, cache_dir or default_cache_dir())
 
