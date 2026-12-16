@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import argparse
 import locale
+import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from centro import __version__
 from centro.ui.catalog import CatalogData
+
+if TYPE_CHECKING:
+    from centro.core.library import SqliteLibraryService
 
 QML_MAIN = Path(__file__).parent / "ui" / "main.qml"
 
@@ -21,7 +26,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--smoke-test", action="store_true", help="start the UI, then exit immediately (CI)"
     )
     parser.add_argument("--source", action="append", default=[], help="media folder to add")
+    parser.add_argument(
+        "--media-dir",
+        default=os.environ.get("CENTRO_MEDIA_DIR", "demo-media"),
+        help="folder with films, shows and music (default: CENTRO_MEDIA_DIR or demo-media)",
+    )
     return parser.parse_args(argv)
+
+
+def open_library(db_path: Path, media_dir: Path) -> SqliteLibraryService:
+    """Open the saved library and scan the media folder for new or removed files"""
+    from centro.core.database import Database
+    from centro.core.library import SqliteLibraryService
+
+    library = SqliteLibraryService(Database(db_path))
+    library.add_source(str(media_dir.expanduser().resolve()))
+    library.scan()
+    return library
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from centro.core.database import Database, default_path
     from centro.core.library import SqliteLibraryService
+    from centro.core.database import default_path
     from centro.player.mpv import MpvPlayer
     from centro.ui.home import HomeData
     from centro.ui.playback import PlaybackController
@@ -57,6 +79,7 @@ def main(argv: list[str] | None = None) -> int:
             library.add_source(str(path))
         else:
             print(f"Dossier introuvable : {path}", file=sys.stderr)
+    library = open_library(default_path(), Path(args.media_dir))
     home = HomeData(library, parent=app)
 
     def make_player() -> MpvPlayer:
