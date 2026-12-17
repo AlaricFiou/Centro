@@ -10,7 +10,7 @@ Mandatory tests with no network and no display, a single command, CI on every pu
 
 **Tests**: `pytest` (one command: `uv run pytest`).
 
-- Unit: recognition (set of hard cases), incremental scan, playback resume, extension permissions and lifecycle.
+- Unit: recognition (set of hard cases), incremental scan, playback resume, extension permissions and lifecycle..
 - Interface: `pytest-qt` with `QT_QPA_PLATFORM=offscreen`.
 - API and pairing: FastAPI test client.
 - Remote control: Playwright + axe-core.
