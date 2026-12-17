@@ -159,6 +159,14 @@ def main(argv: list[str] | None = None) -> int:
 
     threading.Thread(target=update_library, name="library-update", daemon=True).start()
 
+    if not args.smoke_test:
+        from centro.remote.server import create_app, new_pin, start_server
+        from centro.ui.remote_bridge import RemoteBridge
+
+        pin = new_pin()
+        start_server(create_app(pin, RemoteBridge(playback, parent=app)))
+        print(f"Remote PIN: {pin} (port 8765)", file=sys.stderr)
+
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("home", home)
     engine.rootContext().setContextProperty("catalog", catalog)
