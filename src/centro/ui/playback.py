@@ -208,3 +208,21 @@ class PlaybackController(QObject):
         if message != self._error:
             self._error = message
             self.stateChanged.emit()
+
+    @Slot(int)
+    def setVolume(self, volume: int) -> None:
+        if self._player is not None:
+            self._player.set_volume(volume)
+
+    def snapshot(self) -> dict:
+        """What the remote shows. Read from the server thread"""
+        state, item = self._state, self._item
+        active = state.status != PlaybackStatus.STOPPED
+        return {
+            "status": str(state.status),
+            "id": item.id if item and active else None,
+            "title": item.title if item and active else None,
+            "position": state.position,
+            "duration": state.duration,
+            "volume": state.volume,
+        }
