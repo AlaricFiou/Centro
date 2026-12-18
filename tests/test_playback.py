@@ -208,3 +208,35 @@ def test_a_movie_has_no_queue(setup) -> None:
     _, _, controller = setup
     controller.play("m1")
     assert controller.upNext == ""
+
+
+class _TitledPlayer(_StubPlayer):
+    def set_title(self, title):
+        self.calls.append(("title", title))
+
+
+def test_the_player_shows_the_show_and_episode_title(qapp) -> None:
+    player = _TitledPlayer()
+    controller = PlaybackController(_Library(), lambda: player)
+    controller.play("e2")
+    assert player.calls[0] == ("title", "Show · Épisode 2")
+
+
+def test_next_asked_from_the_mpv_window_moves_in_the_queue(setup) -> None:
+    _, player, controller = setup
+    controller.play("t1")
+    controller.request("next")  # from mpv's thread, delivered by a Qt signal
+    assert player.plays()[-1] == "/a/02.mp3"
+    controller.request("previous")
+    assert player.plays()[-1] == "/a/01.mp3"
+
+
+def test_the_volume_is_kept_for_the_next_mpv_window(qapp) -> None:
+    first, second = _StubPlayer(), _StubPlayer()
+    players = iter([first, second])
+    controller = PlaybackController(_Library(), lambda: next(players))
+    controller.play("m1")
+    first.emit(status=PlaybackStatus.PLAYING, path="/m/Sintel.mkv", volume=40)
+    first.emit(status=PlaybackStatus.STOPPED)  # window closed: the player is dropped
+    controller.play("m1")
+    assert second.calls[0] == ("volume", 40)

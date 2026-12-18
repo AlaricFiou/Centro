@@ -23,9 +23,19 @@ class PlaybackLibrary(Protocol):
     def following(self, item_id: str) -> list[MediaItem]: ...
 
 
+def display_title(item: MediaItem) -> str:
+    """Title shown at the top of the player"""
+    if item.kind == MediaKind.EPISODE and item.show_title:
+        return f"{item.show_title} · {item.title}"
+    if item.kind == MediaKind.TRACK and item.artist:
+        return f"{item.title} · {item.artist}"
+    return item.title
+
+
 class PlaybackController(QObject):
     stateChanged = Signal()
     _received = Signal(object)  # player callbacks may come from mpv's thread
+    _requested = Signal(str)  # next or previous asked in the mpv window
 
     def __init__(
         self,
@@ -45,7 +55,9 @@ class PlaybackController(QObject):
         self._played: list[MediaItem] = []
         self._last_saved = 0.0
         self._error = ""
+        self._volume = 100  # kept from one media to the next
         self._received.connect(self._apply)
+        self._requested.connect(self._on_request)
 
     @Property(str, notify=stateChanged)
     def status(self) -> str:
@@ -110,6 +122,35 @@ class PlaybackController(QObject):
         if self._player is not None:
             self._player.stop()
 
+    def request(self, name: str) -> None:
+        """Called by the player from mpv's thread when a key asks for next or previous"""
+        self._requested.emit(name)
+
+    @Slot(str)
+    def _on_request(self, name: str) -> None:
+        if name == "next":
+            self.next()
+        elif name == "previous":
+            self.previous()
+
+    @Slot(int)
+    def setVolume(self, volume: int) -> None:
+        if self._player is not None:
+            self._player.set_volume(volume)
+
+    def snapshot(self) -> dict:
+        """What the remote shows. Read from the server thread"""
+        state, item = self._state, self._item
+        active = state.status != PlaybackStatus.STOPPED
+        return {
+            "status": str(state.status),
+            "id": item.id if item and active else None,
+            "title": item.title if item and active else None,
+            "position": state.position,
+            "duration": state.duration,
+            "volume": state.volume,
+        }
+
     @Slot(str, result=float)
     def resumePosition(self, item_id: str) -> float:
         return self._library.get_resume_position(item_id)
@@ -123,6 +164,8 @@ class PlaybackController(QObject):
     def _apply(self, state: PlaybackState) -> None:
         previous = (self._state.status, self._error)
         self._state = state
+        if state.status != PlaybackStatus.STOPPED:
+            self._volume = state.volume
         if state.status == PlaybackStatus.STOPPED:
             self._drop_player()
         if state.status == PlaybackStatus.ERROR:
@@ -165,6 +208,9 @@ class PlaybackController(QObject):
             if player is None:
                 return
             try:
+                set_title = getattr(player, "set_title", None)
+                if set_title is not None:
+                    set_title(display_title(item))
                 player.play(item.path, start)
                 return
             except Exception:
@@ -191,6 +237,9 @@ class PlaybackController(QObject):
                 self._set_error("Lecture impossible : libmpv est introuvable (paquet libmpv2).")
                 return None
             self._unsubscribe = self._player.subscribe(self._received.emit)
+            if self._volume != 100:
+                # A new mpv window starts at the volume the user chose before
+                self._player.set_volume(self._volume)
         return self._player
 
     def _drop_player(self) -> None:

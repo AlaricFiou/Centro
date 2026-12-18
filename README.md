@@ -107,6 +107,11 @@ Configuration lives in `.env` (documented template: `.env.example`). The `.env` 
 | `CENTRO_DEMO_FILE` | media played by the "Resume" tile (Follow-up 1 demo) | none |
 | `TMDB_API_KEY` | TheMovieDB API key used for enrichment | none (enrichment disabled) |
 
+## Remote Control (API)
+
+Upon launch, the media center listens on port 8765 and displays a PIN code on the device. The phone must be on the same network.
+The remote control page is not yet available.
+
 ## Architecture
 
 ```txt
