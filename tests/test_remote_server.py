@@ -34,3 +34,9 @@ def test_pairing_locks_after_five_wrong_pins() -> None:
     for _ in range(5):
         client.post("/api/pair", json={"pin": "000000"})
     assert client.post("/api/pair", json={"pin": "123456"}).status_code == 429
+
+
+def test_the_remote_page_is_served_without_pairing() -> None:
+    page = TestClient(create_app("123456", _Control())).get("/")
+    assert page.status_code == 200
+    assert "<html" in page.text
