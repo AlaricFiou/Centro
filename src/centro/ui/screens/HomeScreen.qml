@@ -53,6 +53,8 @@ FocusScope {
             stack.push(Qt.resolvedUrl("GridScreen.qml"), { heading: entry.title, model: catalog.shows, group: "show" })
         else if (entry.section === "music")
             stack.push(Qt.resolvedUrl("GridScreen.qml"), { heading: entry.title, model: catalog.albums, group: "album" })
+        else if (entry.section === "remote")
+            stack.push(Qt.resolvedUrl("RemoteScreen.qml"))
         else
             stack.push(Qt.resolvedUrl("PlaceholderScreen.qml"), { heading: entry.title })
     }
@@ -63,6 +65,7 @@ FocusScope {
         ListElement { title: "Séries"; subtitle: "Ouvrir la rubrique"; section: "series" }
         ListElement { title: "Musique"; subtitle: "Ouvrir la rubrique"; section: "music" }
         ListElement { title: "Extensions"; subtitle: "Ouvrir la rubrique"; section: "extensions" }
+        ListElement { title: "Télécommande"; subtitle: "Appairer un téléphone"; section: "remote" }
         ListElement { title: "Paramètres"; subtitle: "Ouvrir la rubrique"; section: "settings" }
     }
 
