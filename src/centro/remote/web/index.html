@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Télécommande Centro</title>
+<style>
+  :root { --bg: #14161a; --fg: #ffffff; --muted: #c9ced6; --accent: #ffd54a; --card: #23272e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 18px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.5rem; margin: 8px 0 16px; }
+  label { display: block; margin-bottom: 8px; }
+  input { width: 100%; min-height: 56px; font-size: 1.5rem; letter-spacing: .3em; text-align: center;
+          background: var(--card); color: var(--fg); border: 2px solid var(--muted); border-radius: 8px; }
+  input[aria-invalid="true"] { border-color: var(--accent); }
+  button { min-height: 56px; padding: 0 16px; font-size: 1.1rem; font-weight: 700; color: #000;
+           background: var(--accent); border: 2px solid var(--accent); border-radius: 8px; }
+  button:disabled { background: var(--card); color: var(--muted); border-color: var(--muted); }
+  button.wide { width: 100%; margin-top: 16px; }
+  :focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+  .error { margin: 8px 0 0; padding: 8px 12px; border-left: 6px solid var(--accent); background: var(--card); }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+  .card { background: var(--card); border-radius: 8px; padding: 16px; }
+  progress { width: 100%; height: 14px; margin-top: 12px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Télécommande Centro</h1>
+
+  <section id="pairing">
+    <form id="pair-form" novalidate>
+      <label for="pin">Saisissez le code affiché sur la télévision</label>
+      <input id="pin" name="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="pin-error">
+      <p id="pin-error" class="error" role="alert" hidden></p>
+      <button class="wide" type="submit">Appairer ce téléphone</button>
+    </form>
+  </section>
+
+  <section id="remote" hidden>
+    <div class="card">
+      <p id="status-text" aria-live="polite">Connexion…</p>
+      <h2 id="title" style="margin:4px 0">Rien en lecture</h2>
+      <progress id="progress" value="0" max="1" aria-label="Progression de la lecture"></progress>
+      <p id="time">0:00 / 0:00</p>
+    </div>
+    <div class="row">
+      <button type="button" data-cmd="seek" data-value="-10">Reculer de 10 secondes</button>
+      <button type="button" id="toggle" data-cmd="toggle">Pause</button>
+      <button type="button" data-cmd="seek" data-value="10">Avancer de 10 secondes</button>
+    </div>
+    <div class="row">
+      <button type="button" id="vol-down">Volume moins</button>
+      <button type="button" data-cmd="stop">Arrêter</button>
+      <button type="button" id="vol-up">Volume plus</button>
+    </div>
+    <p id="volume">Volume : 100</p>
+    <p id="cmd-error" class="error" role="alert" hidden></p>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const LABELS = { playing: "Lecture en cours", paused: "En pause", stopped: "Rien en lecture",
+                 ended: "Lecture terminée", error: "Erreur de lecture" };
+let token = null, socket = null, volume = 100;
+
+function show(el, text) { el.textContent = text; el.hidden = !text; }
+function fmt(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+
+function showPairingError(text) {
+  const input = $("pin");
+  show($("pin-error"), text);
+  input.setAttribute("aria-invalid", text ? "true" : "false");
+  if (text) input.focus();
+}
+
+$("pair-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const pin = $("pin").value.trim();
+  if (!/^\d{6}$/.test(pin)) {
+    return showPairingError("Le code contient 6 chiffres. Saisissez celui affiché sur la télévision.");
+  }
+  try {
+    const response = await fetch("/api/pair", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) });
+    if (response.status === 429) return showPairingError("Trop d'essais. Attendez une minute puis réessayez.");
+    if (!response.ok) return showPairingError("Code incorrect. Vérifiez le code affiché sur la télévision et réessayez.");
+    token = (await response.json()).token;
+    sessionStorage.setItem("token", token);
+    showPairingError("");
+    openRemote();
+  } catch {
+    showPairingError("Connexion impossible. Vérifiez que le téléphone est sur le même réseau.");
+  }
+});
+
+function openRemote() {
+  $("pairing").hidden = true;
+  $("remote").hidden = false;
+  connect();
+}
+
+function connect() {
+  socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  socket.onopen = () => socket.send(token);
+  socket.onmessage = event => render(JSON.parse(event.data));
+  socket.onclose = event => {
+    if (event.code === 1008) return backToPairing("Le téléphone n'est plus appairé. Saisissez de nouveau le code.");
+    show($("status-text"), "Connexion perdue, nouvelle tentative…");
+    setTimeout(connect, 2000);
+  };
+}
+
+function backToPairing(message) {
+  sessionStorage.removeItem("token");
+  token = null;
+  $("remote").hidden = true;
+  $("pairing").hidden = false;
+  showPairingError(message);
+}
+
+function render(state) {
+  volume = state.volume;
+  show($("status-text"), LABELS[state.status] || state.status);
+  $("title").textContent = state.title || "Rien en lecture";
+  $("progress").max = state.duration || 1;
+  $("progress").value = state.position || 0;
+  $("time").textContent = fmt(state.position) + " / " + fmt(state.duration);
+  $("volume").textContent = "Volume : " + volume;
+  const toggle = $("toggle");
+  toggle.textContent = state.status === "paused" ? "Lecture" : "Pause";
+  toggle.disabled = state.status !== "playing" && state.status !== "paused";
+}
+
+async function send(name, value) {
+  try {
+    const response = await fetch("/api/command", { method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ name, value }) });
+    if (response.status === 401) return backToPairing("Le téléphone n'est plus appairé. Saisissez de nouveau le code.");
+    show($("cmd-error"), response.ok ? "" : "La commande a échoué.");
+  } catch {
+    show($("cmd-error"), "Connexion impossible avec le media center.");
+  }
+}
+
+document.querySelectorAll("[data-cmd]").forEach(button => button.addEventListener("click", () => {
+  const value = button.dataset.value;
+  send(button.dataset.cmd, value === undefined ? null : Number(value));
+}));
+$("vol-down").addEventListener("click", () => send("volume", Math.max(0, volume - 10)));
+$("vol-up").addEventListener("click", () => send("volume", Math.min(100, volume + 10)));
+
+token = sessionStorage.getItem("token");
+if (token) openRemote();
+</script>
+</body>
+</html>
