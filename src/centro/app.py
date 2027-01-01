@@ -167,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     pin = new_pin()
     pairing = PairingInfo(pin, REMOTE_PORT, parent=app)
     if not args.smoke_test:
-        start_server(create_app(pin, RemoteBridge(playback, parent=app)), REMOTE_PORT)
+        start_server(create_app(pin, RemoteBridge(playback, library, parent=app)), REMOTE_PORT)
 
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("home", home)
