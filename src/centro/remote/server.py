@@ -10,7 +10,15 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 import uvicorn
-from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import (
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
@@ -22,6 +30,7 @@ _LOCK_SECONDS = 60.0
 class Control(Protocol):
     def state(self) -> dict: ...
     def command(self, name: str, value: float | str | None) -> None: ...
+    def library(self, query: str, kind: str | None) -> list[dict]: ...
 
 
 class PairRequest(BaseModel):
@@ -69,6 +78,12 @@ def create_app(pin: str, control: Control) -> FastAPI:
     @app.get("/api/state", dependencies=[Depends(paired)])
     async def state() -> dict:
         return control.state()
+
+    @app.get("/api/library", dependencies=[Depends(paired)])
+    async def library(
+        q: str = "", kind: str | None = Query(None, pattern="^(movie|episode|track)$")
+    ) -> list[dict]:
+        return control.library(q, kind)
 
     @app.post("/api/command", dependencies=[Depends(paired)], status_code=202)
     async def command(body: Command) -> None:

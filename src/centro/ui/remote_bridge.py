@@ -2,21 +2,30 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from PySide6.QtCore import QObject, Signal, Slot
 
+from centro.remote.library_view import browse
 from centro.ui.playback import PlaybackController
 
 
 class RemoteBridge(QObject):
     _requested = Signal(str, object)
 
-    def __init__(self, playback: PlaybackController, parent: QObject | None = None) -> None:
+    def __init__(
+        self, playback: PlaybackController, library: Any, parent: QObject | None = None
+    ) -> None:
         super().__init__(parent)
         self._playback = playback
+        self._library = library
         self._requested.connect(self._run)
 
     def state(self) -> dict:
         return self._playback.snapshot()
+
+    def library(self, query: str, kind: str | None) -> list[dict]:
+        return browse(self._library.list_items(), query, kind)
 
     def command(self, name: str, value: float | str | None) -> None:
         self._requested.emit(name, value)

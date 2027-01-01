@@ -13,6 +13,9 @@ class _Control:
     def command(self, name, value) -> None:
         self.commands.append((name, value))
 
+    def library(self, query, kind) -> list[dict]:
+        return [{"id": "1", "kind": kind or "movie", "title": query, "subtitle": ""}]
+
 
 def test_only_a_paired_phone_can_control() -> None:
     control = _Control()
@@ -40,3 +43,13 @@ def test_the_remote_page_is_served_without_pairing() -> None:
     page = TestClient(create_app("123456", _Control())).get("/")
     assert page.status_code == 200
     assert "<html" in page.text
+
+
+def test_the_library_needs_pairing() -> None:
+    client = TestClient(create_app("123456", _Control()))
+    assert client.get("/api/library").status_code == 401
+    token = client.post("/api/pair", json={"pin": "123456"}).json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    rows = client.get("/api/library?q=sintel&kind=movie", headers=headers).json()
+    assert rows[0]["title"] == "sintel"
+    assert client.get("/api/library?kind=nope", headers=headers).status_code == 422
