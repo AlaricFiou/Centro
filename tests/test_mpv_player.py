@@ -171,3 +171,59 @@ def test_quit_from_mpv_window_stops_without_crashing(player: MpvPlayer) -> None:
     assert not fake(player).stopped
     player.close()  # still frees libmpv
     assert fake(player).terminated
+
+
+class ControlledMpv(FakeMpv):
+    """A fake mpv that also accepts key bindings and script messages, like the real one"""
+
+    def __init__(self, **options: Any) -> None:
+        super().__init__(**options)
+        self.keys: dict[str, str] = {}
+        self.messages: dict[str, Any] = {}
+
+    def command(self, name: str, key: str, action: str) -> None:
+        assert name == "keybind"
+        self.keys[key] = action
+
+    def register_message_handler(self, target: str, handler: Any) -> None:
+        self.messages[target] = handler
+
+
+def test_the_control_bar_and_messages_last_three_seconds() -> None:
+    options = MpvPlayer(mpv_factory=FakeMpv)._mpv.options
+    assert options["osc"] is True
+    assert "osc-hidetimeout=3000" in options["script_opts"]
+    assert "osc-layout=bottombar" in options["script_opts"]
+    assert options["osd_duration"] == 3000
+    assert options["osd_playing_msg"] == "${media-title}"
+    assert options["volume_max"] == 100
+
+
+def test_keys_show_the_control_bar_and_a_message() -> None:
+    keys = MpvPlayer(mpv_factory=ControlledMpv)._mpv.keys
+    assert keys["RIGHT"].startswith("seek 10; script-message-to osc osc-show")
+    assert "+10 s" in keys["RIGHT"] and "-10 s" in keys["LEFT"]
+    assert "Pause" in keys["SPACE"] and "osc-show" in keys["SPACE"]
+    assert keys["UP"].startswith("add volume 5") and "Volume" in keys["UP"]
+    assert keys["ESC"] == "quit"
+
+
+def test_next_and_previous_keys_are_sent_to_centro() -> None:
+    asked: list[str] = []
+    player = MpvPlayer(mpv_factory=ControlledMpv, on_request=asked.append)
+    mpv = player._mpv
+    assert mpv.keys["n"] == "script-message centro next"
+    mpv.messages["centro"](b"next")  # the real python-mpv gives bytes
+    mpv.messages["centro"]("previous")
+    mpv.messages["centro"]("something else")
+    assert asked == ["next", "previous"]
+
+
+def test_the_volume_changed_in_mpv_is_followed(player: MpvPlayer) -> None:
+    fake(player).emit("volume", 65.0)
+    assert player.state.volume == 65
+
+
+def test_the_title_replaces_the_file_name(player: MpvPlayer) -> None:
+    player.set_title("Caminandes · Épisode 2")
+    assert fake(player).force_media_title == "Caminandes · Épisode 2"

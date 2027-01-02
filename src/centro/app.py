@@ -137,7 +137,11 @@ def main(argv: list[str] | None = None) -> int:
     home = HomeData(library, parent=app)
 
     def make_player() -> MpvPlayer:
-        return MpvPlayer(fullscreen="no" if args.windowed else "yes", force_window="yes")
+        return MpvPlayer(
+            fullscreen="no" if args.windowed else "yes",
+            force_window="yes",
+            on_request=playback.request,
+        )
 
     playback = PlaybackController(library, make_player, parent=app)
 

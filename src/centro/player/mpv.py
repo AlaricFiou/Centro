@@ -12,6 +12,61 @@ from centro.player.base import PlaybackState, PlaybackStatus
 # Error code sent by mpv when a file cannot be played
 _END_FILE_ERROR = 4
 
+# Shows the control bar of mpv: buttons, progress bar and time
+_SHOW = "script-message-to osc osc-show"
+_VOLUME = 'show-text "Volume ${volume} %"'
+
+# What the keys do in the mpv window. Each action shows the control bar and a short message
+_KEYS = (
+    ("SPACE", f'cycle pause; {_SHOW}; show-text "${{?pause==yes:Pause}}${{?pause==no:Lecture}}"'),
+    ("ENTER", f'cycle pause; {_SHOW}; show-text "${{?pause==yes:Pause}}${{?pause==no:Lecture}}"'),
+    (
+        "PLAYPAUSE",
+        f'cycle pause; {_SHOW}; show-text "${{?pause==yes:Pause}}${{?pause==no:Lecture}}"',
+    ),
+    ("LEFT", f'seek -10; {_SHOW}; show-text "-10 s"'),
+    ("RIGHT", f'seek 10; {_SHOW}; show-text "+10 s"'),
+    ("UP", f"add volume 5; {_SHOW}; {_VOLUME}"),
+    ("DOWN", f"add volume -5; {_SHOW}; {_VOLUME}"),
+    ("VOLUME_UP", f"add volume 5; {_SHOW}; {_VOLUME}"),
+    ("VOLUME_DOWN", f"add volume -5; {_SHOW}; {_VOLUME}"),
+    # Next and previous are asked to Centro, which knows the queue
+    ("PGDWN", "script-message centro next"),
+    ("PGUP", "script-message centro previous"),
+    ("NEXT", "script-message centro next"),
+    ("PREV", "script-message centro previous"),
+    ("n", "script-message centro next"),
+    ("p", "script-message centro previous"),
+    ("TAB", _SHOW),
+    ("ESC", "quit"),
+    ("BS", "quit"),
+)
+
+# The control bar of mpv (OSC) at the bottom, with big buttons readable from the sofa.
+# It appears when a key is pressed or the mouse moves, and hides after 3 seconds
+_OSD_OPTIONS = {
+    "osc": True,
+    "script_opts": ",".join(
+        (
+            "osc-layout=bottombar",
+            "osc-visibility=auto",
+            "osc-hidetimeout=3000",
+            "osc-scalewindowed=1.5",
+            "osc-scalefullscreen=1.5",
+            "osc-deadzonesize=0",
+            "osc-title=${media-title}",
+        )
+    ),
+    "volume_max": 100,
+    "osd_duration": 3000,  # messages disappear after 3 seconds
+    "osd_font_size": 48,
+    "osd_border_size": 3,
+    "osd_align_x": "center",
+    "osd_align_y": "top",
+    "osd_playing_msg": "${media-title}",
+    "osd_playing_msg_duration": 3000,
+}
+
 
 def _create_mpv(**options: Any) -> Any:
     # Import mpv here so the tests can run without libmpv
@@ -21,11 +76,17 @@ def _create_mpv(**options: Any) -> Any:
 
 
 class MpvPlayer:
-    def __init__(self, mpv_factory: Callable[..., Any] = _create_mpv, **mpv_options: Any) -> None:
+    def __init__(
+        self,
+        mpv_factory: Callable[..., Any] = _create_mpv,
+        on_request: Callable[[str], None] | None = None,
+        **mpv_options: Any,
+    ) -> None:
         options = {
             "keep_open": "yes",  # Keep the last frame so we know when the media ends
             "input_default_bindings": True,
             "input_vo_keyboard": True,
+            **_OSD_OPTIONS,
         }
         options.update(mpv_options)
         self._mpv = mpv_factory(**options)
@@ -34,29 +95,32 @@ class MpvPlayer:
         self._lock = threading.Lock()
         self._alive = True  # Becomes False when mpv is closed with q
         self._closed = False
+        # Called with "next" or "previous" when the user asks for it in the mpv window
+        self._on_request = on_request
 
         self._mpv.observe_property("time-pos", self._on_position)
         self._mpv.observe_property("duration", self._on_duration)
         self._mpv.observe_property("pause", self._on_pause)
         self._mpv.observe_property("eof-reached", self._on_eof)
+        self._mpv.observe_property("volume", self._on_volume)
         self._mpv.event_callback("end-file")(self._on_end_file)
         self._mpv.event_callback("shutdown")(self._on_shutdown)
 
+        register = getattr(self._mpv, "register_message_handler", None)
+        if register:
+            register("centro", self._on_message)
         command = getattr(self._mpv, "command", None)
         if command:
-            for key, action in (
-                ("SPACE", "cycle pause"),
-                ("ENTER", "cycle pause"),
-                ("LEFT", "seek -10"),
-                ("RIGHT", "seek 10"),
-                ("ESC", "quit"),
-                ("BS", "quit"),
-            ):
+            for key, action in _KEYS:
                 command("keybind", key, action)
 
     @property
     def state(self) -> PlaybackState:
         return self._state
+
+    def set_title(self, title: str) -> None:
+        """Title shown at the top of the screen instead of the file name"""
+        self._mpv.force_media_title = title
 
     def play(self, path: str, start: float = 0.0) -> None:
         self._update(
@@ -130,9 +194,20 @@ class MpvPlayer:
         if status != self._state.status:
             self._update(status=status)
 
+    def _on_volume(self, _name: str, value: float | None) -> None:
+        # The volume keys change it inside mpv, so Centro must follow
+        if value is not None and round(value) != self._state.volume:
+            self._update(volume=round(value))
+
     def _on_eof(self, _name: str, value: bool | None) -> None:
         if value and self._is_active():
             self._update(status=PlaybackStatus.ENDED, position=self._state.duration)
+
+    def _on_message(self, *args: bytes | str) -> None:
+        # python-mpv gives the words of the message as bytes
+        words = [a.decode() if isinstance(a, bytes) else a for a in args]
+        if words and words[0] in ("next", "previous") and self._on_request is not None:
+            self._on_request(words[0])
 
     def _on_end_file(self, event: Any) -> None:
         data = event.data
