@@ -6,12 +6,15 @@ import asyncio
 import secrets
 import threading
 import time
+from pathlib import Path
 from typing import Literal, Protocol
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+_PAGE = Path(__file__).parent / "web" / "index.html"
 _MAX_FAILURES = 5
 _LOCK_SECONDS = 60.0
 
@@ -43,6 +46,10 @@ def create_app(pin: str, control: Control) -> FastAPI:
     def paired(authorization: str = Header("")) -> None:
         if authorization.removeprefix("Bearer ") not in tokens:
             raise HTTPException(401, "Phone not paired")
+
+    @app.get("/", response_class=HTMLResponse)
+    async def page() -> str:
+        return _PAGE.read_text(encoding="utf-8")
 
     @app.post("/api/pair")
     async def pair(request: PairRequest) -> dict:
